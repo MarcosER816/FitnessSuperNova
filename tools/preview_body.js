@@ -69,12 +69,12 @@ function colors(focus, selected) {
       return { frames, frame: f => ({ rows: Array.from(fl.subarray(f * nb * 12, (f + 1) * nb * 12)), bulge: Array.from(fl.subarray(frames * nb * 12 + f * nm, frames * nb * 12 + (f + 1) * nm)) }) }; };
     for (const name of names) {
       const m = readMotion(path.join(motionDir, name + '.bin'));
-      for (const ph of [0, 0.25, 0.5]) {
+      for (const ph of (process.env.PHASES ? process.env.PHASES.split(',').map(Number) : [0, 0.25, 0.5])) {
         const f = Math.floor(ph * m.frames);
         const err = await page.evaluate(([g, v, f2, n, mu, w, mo]) => window.render(g, v, f2, n, mu, w, mo),
           [glb, vs, fs_, muscles.length, colors(), { tx: 0, ty: 0.85, tz: 0, dist: 4.2, pitch: 0.08, yaw: Number(process.env.YAW || 0.6), tissue: 0.85, deep: false }, m.frame(f)]);
         if (err) console.log(name, 'GL error', err);
-        await page.screenshot({ path: path.join(out, `${name}_${Math.round(ph * 100)}.png`) });
+        await page.screenshot({ path: path.join(out, `${name}_${String(Math.round(ph * 100)).padStart(3, '0')}.png`) });
       }
     }
     await b.close(); console.log('motion frames written'); return;
