@@ -51,6 +51,8 @@ object Gear {
     class Setting(
         val key: String, val label: String, val unit: String, val default: Double,
         val min: Double = 0.0, val max: Double = 1.0, val step: Double = .01, val toggle: Boolean = false,
+        /** short wording for summaries: a number's name, or a switch's on / off text */
+        val short: String = label.lowercase(), val off: String = "",
     )
 
     class Kind(val id: String, val label: String, val props: List<String>, val settings: List<Setting>, val help: String)
@@ -58,12 +60,12 @@ object Gear {
     val kinds: List<Kind> = listOf(
         Kind("barbell", "Barbell", listOf("barbell", "barbell_back"), listOf(
             Setting("barKg", "Bar weight", "kg", 20.0, 0.0, 40.0, .5),
-            Setting("barIncluded", "The weight I log includes the bar", "", 1.0, toggle = true),
+            Setting("barIncluded", "The weight I log includes the bar", "", 1.0, toggle = true, short = "bar in the logged weight", off = "bar added to the logged weight"),
             Setting("length", "Bar length", "m", 2.2, 1.2, 2.4, .05),
-            Setting("plate", "Biggest plate diameter", "m", .45, .2, .45, .01),
+            Setting("plate", "Biggest plate diameter", "m", .45, .2, .45, .01, short = "plates"),
         ), "Olympic bar: 20 kg, 2.2 m. If you log only the plates, the bar's weight is added to the load."),
         Kind("dumbbells", "Dumbbells", listOf("dumbbells", "dumbbell"), listOf(
-            Setting("perHand", "The weight I log is per dumbbell", "", 1.0, toggle = true),
+            Setting("perHand", "The weight I log is per dumbbell", "", 1.0, toggle = true, short = "logged per dumbbell", off = "logged for both"),
         ), "With two dumbbells, logging 20 kg per dumbbell means the body moves 40 kg."),
         Kind("bench", "Bench / seat", listOf("bench"), listOf(
             Setting("height", "Pad height", "m", .45, .3, .8, .01),
@@ -73,16 +75,16 @@ object Gear {
             Setting("width", "Bar width", "m", 1.5, .8, 2.2, .05),
         ), "If the feet would reach the floor in a pull-up, the bar is drawn higher."),
         Kind("cable", "Cable station", listOf("cable_low", "cable_high"), listOf(
-            Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05),
-            Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01),
-            Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0),
+            Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05, short = "high pulley"),
+            Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01, short = "low pulley"),
+            Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0, short = "ratio"),
         ), "A 2:1 pulley makes the stack feel half as heavy: logging 40 kg loads the body with 20 kg."),
         Kind("crossover", "Cable crossover", listOf("crossover_low", "crossover_high"), listOf(
-            Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05),
-            Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01),
-            Setting("width", "Distance between the columns", "m", 2.0, 1.2, 3.6, .05),
-            Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0),
-            Setting("perSide", "The weight I log is per side", "", 1.0, toggle = true),
+            Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05, short = "high pulley"),
+            Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01, short = "low pulley"),
+            Setting("width", "Distance between the columns", "m", 2.0, 1.2, 3.6, .05, short = "columns"),
+            Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0, short = "ratio"),
+            Setting("perSide", "The weight I log is per side", "", 1.0, toggle = true, short = "logged per side", off = "logged for both sides"),
         ), "Two columns, a handle in each hand. Logging per side means both stacks count."),
         Kind("mat", "Mat", listOf("mat"), listOf(
             Setting("length", "Length", "m", 1.85, 1.0, 2.2, .05),
@@ -126,8 +128,8 @@ object Gear {
     fun summary(e: Equipment): String {
         val k = kind(e.kind) ?: return e.kind
         return k.settings.joinToString(" · ") { s ->
-            if (s.toggle) (if (e.on(s.key)) "" else "not: ") + s.label.lowercase()
-            else "${s.label.lowercase()} ${fmt(e[s.key])}${if (s.unit == ":1") ":1" else " " + s.unit}"
+            if (s.toggle) (if (e.on(s.key)) s.short else s.off)
+            else "${s.short} ${fmt(e[s.key])}${if (s.unit == ":1") ":1" else " " + s.unit}"
         }
     }
 
