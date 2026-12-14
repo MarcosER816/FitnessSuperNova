@@ -26,8 +26,8 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `engine/Planner.kt` | Today ranking (GO/PARTIAL/SKIP, "Better skip"), weekly plan warnings, "Fill empty days" |
 | `gl/` | GLB reader, renderer (per-muscle colours in a uniform array, superficial/deep layer, tap picking by ray–triangle tests, camera fly-to), Compose wrapper |
 | `assets/body.glb`, `assets/shaders/` | The écorché mesh (85k vertices, two variants: superficial and deep layer) and its GLSL ES 1.00 shaders |
-| `anim/` | Exercise movements. `Skeleton.kt` (generated: 22 bones, joint axes and ranges, the reference's muscle shortening formulas), `Pose.kt` (the reference's posing ported to Kotlin: lumbopelvic and shoulder rhythm, range of motion, feet on the floor, legs kept apart, muscle bulge), `Motion.kt` (bakes a movement into frames once and saves it in `files/anim/`; playback only blends stored frames), `Presets.kt` (ready-made movements) |
-| `ui/screens/MovementScreen.kt` | Movement editor: presets, poses, joint sliders, speed, live preview |
+| `anim/` | Exercise movements. `Skeleton.kt` (generated: 22 bones, joint axes and ranges, the reference's muscle shortening formulas), `Pose.kt` (the reference's posing ported to Kotlin: lumbopelvic and shoulder rhythm, range of motion, feet on the floor, legs kept apart, muscle bulge), `Motion.kt` (bakes a movement into frames once and saves it in `files/anim/`; playback only blends stored frames), `Stage.kt` (whole-body tilt, balance over the feet, flat feet, resting on a bench / seat / floor / bar), `Props.kt` (equipment: barbell, dumbbells, bench, mat, pull-up bar, low and high cable stations, crossover), `Presets.kt` (ready-made movements) |
+| `ui/screens/MovementScreen.kt` | Movement editor: presets, poses, joint sliders, body position and tilt, equipment, pause and move time per pose, best view, live preview |
 | `ui/Navigation.kt` | Bottom tabs + per-tab stack navigator; routes carry their own editor state |
 | `ui/Workout.kt` | Play-mode state machine (sets, sides, rest, cardio timer, extra sets) |
 | `ui/components/` | Screen, CardBox, Chip, Field, Stepper, LineChart, BarChart, StatBox, buttons, press/entrance animations, haptics |
@@ -61,4 +61,20 @@ once when it is saved: it bakes 20 frames per second of bone matrices and per-mu
 bulge, stretched ones flatten, the exercise's working muscles bulge more) into `files/anim/<exercise id>.bin`.
 Playing a movement only blends two stored frames and skins the body on the GPU. Phones whose GPU has fewer than
 ~190 vertex uniform vectors show the body standing still.
+
+While baking, the body is also put in the room:
+- **Body position:** standing movements lean about the ankles to keep the centre of mass over the feet (a hip
+  hinge pushes the hips back), feet on the floor stay flat unless the ankle points the toes (calf raise).
+  Other supports: lying on a bench, seated, on the floor (tilt the whole body with the "body" key: 90 = face down,
+  -90 = on the back), or hanging from a bar (the hands stay on the bar, so the body rises in a pull-up).
+- **Equipment** (`Movement.props`): barbell in the hands or on the back, dumbbells, bench or seat, mat,
+  pull-up bar, a low cable (pulley at shin height) or a high cable (pulley overhead) with a handle between the
+  hands, and two-pulley crossovers. Hand-held parts and cables follow the grips frame by frame.
+- **Tempo:** a pause at each pose (`holds`) and a time to the next pose (`moves`), e.g. 1 s up and 2 s down.
+- **Effort:** the working muscles' extra bulge follows the rep, strongest when the muscle is fully contracted,
+  where it also lights up a little.
+- **Camera:** the saved file also holds the space the movement takes and its best side, so the view frames it.
+
+Ready-made movements remember their name (`Movement.preset`) and are refreshed when the app's version changes,
+until the user edits them.
 

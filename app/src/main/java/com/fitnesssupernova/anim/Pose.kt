@@ -69,15 +69,28 @@ object Poser {
      * [act] adds the effort of the working muscles (the reference uses 0.35).
      */
     fun bulge(angles: Array<Angles>, act: Map<String, Double> = emptyMap()): FloatArray {
+        val len = lengths(angles)
         val out = FloatArray(NK * 2)
+        MuscleCatalog.muscles.forEachIndexed { i, m ->
+            val a = act[m.id] ?: 0.0
+            out[i] = squash(len[i] + a)
+            out[i + NK] = squash(len[i + NK] + a)
+        }
+        return out
+    }
+
+    /** contraction (> 0) or stretch (< 0) → bulge factor, as the reference */
+    fun squash(v: Double) = (if (v > 0) min(v, 1.25) * .85 else max(v, -1.0) * .32).toFloat()
+
+    /** How much each muscle is shortened (> 0) or stretched (< 0) by the joint angles; same order as [bulge]. */
+    fun lengths(angles: Array<Angles>): DoubleArray {
+        val out = DoubleArray(NK * 2)
         val c: Angle = { k, a -> BI[k]?.let { angles[it][a[0]] } ?: 0.0 }
         for (sd in 0..1) {
             val s = if (sd == 1) "L" else "R"
             val g: Angle = { k, a -> (BI[k + s] ?: BI[k])?.let { angles[it][a[0]] } ?: 0.0 }
             MuscleCatalog.muscles.forEachIndexed { i, m ->
-                var v = MuscleLength.formulas[m.id]?.invoke(g, c) ?: 0.0
-                v += act[m.id] ?: 0.0
-                out[i + if (sd == 1) 0 else NK] = (if (v > 0) min(v, 1.25) * .85 else max(v, -1.0) * .32).toFloat()
+                out[i + if (sd == 1) 0 else NK] = MuscleLength.formulas[m.id]?.invoke(g, c) ?: 0.0
             }
         }
         return out
@@ -180,9 +193,9 @@ object Poser {
     }
 
     // ---------- 4×4 column-major helpers (same layout as the reference) ----------
-    private fun ident() = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
-    private fun mT(x: Double, y: Double, z: Double) = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0)
-    private fun mR(ax: Char, a: Double): DoubleArray {
+    internal fun ident() = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+    internal fun mT(x: Double, y: Double, z: Double) = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0)
+    internal fun mR(ax: Char, a: Double): DoubleArray {
         val c = cos(a); val s = sin(a)
         return when (ax) {
             'x' -> doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0)
@@ -190,12 +203,12 @@ object Poser {
             else -> doubleArrayOf(c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
         }
     }
-    private fun mAx(x: Double, y: Double, z: Double, a: Double): DoubleArray {
+    internal fun mAx(x: Double, y: Double, z: Double, a: Double): DoubleArray {
         val c = cos(a); val s = sin(a); val t = 1 - c
         return doubleArrayOf(t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0.0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0.0,
             t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0.0, 0.0, 0.0, 0.0, 1.0)
     }
-    private fun mul(a: DoubleArray, b: DoubleArray): DoubleArray {
+    internal fun mul(a: DoubleArray, b: DoubleArray): DoubleArray {
         val o = DoubleArray(16)
         for (i in 0 until 4) for (j in 0 until 4) {
             var s = 0.0

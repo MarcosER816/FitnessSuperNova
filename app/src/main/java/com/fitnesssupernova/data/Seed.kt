@@ -65,8 +65,19 @@ object Seed {
     )
 
     /** starter exercises with their movements */
-    fun withMovements(list: List<Exercise>) = list.map { e ->
-        if (e.movement != null) e else e.copy(movement = com.fitnesssupernova.anim.Presets.forSeed[e.id]?.let { com.fitnesssupernova.anim.Presets.all[it] })
+    /**
+     * Gives starter exercises their ready-made movement and keeps unedited ready-made movements up to date.
+     * [fromVersion] < 2: movements of starter exercises saved before presets were tracked are replaced too.
+     */
+    fun withMovements(list: List<Exercise>, fromVersion: Int = DATA_VERSION) = list.map { e ->
+        val m = e.movement
+        val preset = m?.preset?.let { com.fitnesssupernova.anim.Presets.all[it] }
+        when {
+            preset != null -> if (preset == m) e else e.copy(movement = preset)
+            m == null || (fromVersion < 2 && m.preset == null && e.id in com.fitnesssupernova.anim.Presets.forSeed) ->
+                com.fitnesssupernova.anim.Presets.forSeed[e.id]?.let { e.copy(movement = com.fitnesssupernova.anim.Presets.all[it]) } ?: e
+            else -> e
+        }
     }
 
     fun initial() = AppData(exercises = withMovements(exercises), routines = routines)

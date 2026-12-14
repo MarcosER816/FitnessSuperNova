@@ -4,6 +4,10 @@ import com.fitnesssupernova.anim.Baked
 import com.fitnesssupernova.anim.Baker
 import com.fitnesssupernova.anim.Poser
 import com.fitnesssupernova.anim.Presets
+import com.fitnesssupernova.anim.Skeleton
+import com.fitnesssupernova.anim.Stage
+import com.fitnesssupernova.data.DATA_VERSION
+import com.fitnesssupernova.data.Movement
 import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.data.Seed
 import org.junit.Assert.assertEquals
@@ -19,52 +23,111 @@ class MotionTest {
         Seed.initial().exercises.forEach { assertNotNull(it.name, it.movement) }
     }
 
+    /** frame index at [t] seconds into the loop */
+    private fun frameAt(b: Baked, t: Double) = Math.round(t * b.fps).toInt() % b.frames
+
     @Test fun presetsBakeAndLoop() {
         Presets.all.forEach { (name, m) ->
             val b = Baker.bake(m, emptyMap())
-            val want = if (m.keys.size <= 1) 1 else Math.round(m.seconds * Baked.FPS)
+            val want = if (m.keys.size <= 1) 1 else Math.round(m.loopSeconds * Baked.FPS)
             assertEquals(name, want, b.frames)
-            assertTrue(name, b.rows.all { it.isFinite() } && b.bulge.all { it.isFinite() })
+            assertEquals(name, b.frames * b.pieces.size * 12, b.propRows.size)
+            assertEquals(name, m.props.isNotEmpty(), b.pieces.isNotEmpty())
+            assertTrue(name, b.rows.all { it.isFinite() } && b.bulge.all { it.isFinite() } && b.propRows.all { it.isFinite() } && b.view.all { it.isFinite() })
+            assertEquals(name, name, m.preset)
         }
     }
 
     @Test fun squatStartsStandingAndBendsTheKnees() {
-        val b = Baker.bake(Presets.all.getValue("Squat"), emptyMap())
+        val m = Presets.all.getValue("Squat (bodyweight)")
+        val b = Baker.bake(m, emptyMap())
         // frame 0 = standing: every bone matrix is the identity
         for (bone in 0 until Poser.NB) for (r in 0 until 3) for (c in 0 until 4)
             assertEquals(if (r == c) 1f else 0f, b.rows[bone * 12 + r * 4 + c], 1e-5f)
-        // half way = bottom of the squat: quads stretched (negative), hamstrings at the knee bent
-        val mid = b.frames / 2
+        // after the pause at the top and the way down: bottom of the squat, quads stretched (negative)
+        val bottom = frameAt(b, (m.holdTime(0) + m.moveTime(0) + m.holdTime(1) / 2).toDouble())
         val nm = Poser.NK * 2
-        assertEquals(-115.0 / 200 * .32, b.bulge[mid * nm + idx("vl")].toDouble(), 1e-4) // reference: vl = -knee/200, stretched × 0.32
-        assertTrue(b.bulge[mid * nm + idx("vl")] == b.bulge[mid * nm + Poser.NK + idx("vl")]) // both sides alike
+        assertEquals(-115.0 / 200 * .32, b.bulge[bottom * nm + idx("vl")].toDouble(), 1e-4) // reference: vl = -knee/200, stretched × 0.32
+        assertTrue(b.bulge[bottom * nm + idx("vl")] == b.bulge[bottom * nm + Poser.NK + idx("vl")]) // both sides alike
     }
 
-    @Test fun workingMusclesBulgeMore() {
+    @Test fun tempoHoldsAndMoves() {
+        val m = Presets.all.getValue("Biceps curl")
+        // lifting is faster than lowering, and the top is held
+        assertTrue(m.moveTime(0) < m.moveTime(1))
+        val top = m.holdTime(0) + m.moveTime(0)
+        assertEquals(135f, Baker.poseAt(m, top + .01)["elbow"]!!["x"]!!, 1e-3f)
+        assertEquals(135f, Baker.poseAt(m, top + m.holdTime(1) - .01)["elbow"]!!["x"]!!, 1e-3f)
+        assertEquals(5f, Baker.poseAt(m, m.loopSeconds - .001)["elbow"]!!["x"]!!, .1f)
+    }
+
+    @Test fun workingMusclesBulgeMoreAndMostWhenContracted() {
         val curl = Seed.initial().exercises.first { it.id == "seed_curl" }
-        val b = Baker.bake(curl.movement!!, Baker.effort(curl))
-        val plain = Baker.bake(curl.movement!!, emptyMap())
-        val top = b.frames / 2
+        val m = curl.movement!!
+        val b = Baker.bake(m, Baker.effort(curl))
+        val plain = Baker.bake(m, emptyMap())
+        val top = frameAt(b, (m.holdTime(0) + m.moveTime(0) + m.holdTime(1) / 2).toDouble())
         val nm = Poser.NK * 2
-        assertTrue(b.bulge[top * nm + idx("bic")] > plain.bulge[top * nm + idx("bic")])
-        assertTrue(plain.bulge[top * nm + idx("bic")] > 0.5f) // elbow bent 130°: biceps short
+        val k = idx("bic")
+        assertTrue(b.bulge[top * nm + k] > plain.bulge[top * nm + k])
+        assertTrue(plain.bulge[top * nm + k] > 0.5f) // elbow bent 135°: biceps short
+        // the effort follows the rep: at the bottom (biceps long) it eases off to well under the flat 0.35
+        assertTrue(b.bulge[k] - plain.bulge[k] < .85f * .35f * .5f)
+        assertTrue(b.bulge[k] - plain.bulge[k] > 0f)
     }
 
     @Test fun oneArmRowMovesOnlyTheLeftArm() {
-        val b = Baker.bake(Presets.all.getValue("One-arm row"), emptyMap())
+        val m = Presets.all.getValue("One-arm row")
+        val b = Baker.bake(m, emptyMap())
         val nm = Poser.NK * 2
-        val top = b.frames / 2
+        val top = frameAt(b, (m.holdTime(0) + m.moveTime(0) + m.holdTime(1) / 2).toDouble())
         assertTrue(b.bulge[top * nm + idx("bic")] > b.bulge[top * nm + Poser.NK + idx("bic")] + 0.3f)
     }
 
+    private fun pelvisY(b: Baked, f: Int) = ((f * b.nb + Skeleton.index.getValue("pelvis")) * 12).let { b.rows[it + 5] * .93f + b.rows[it + 7] } // row 1 · (0, .93, 0, 1)
+
+    @Test fun benchPressLiesOnTheBench() {
+        val b = Baker.bake(Presets.all.getValue("Bench press"), emptyMap())
+        // pelvis about a body-half above the bench top, not standing (0.93)
+        val y = pelvisY(b, 0)
+        assertTrue("pelvis at $y", y in (Stage.BENCH_TOP + .05).toFloat()..(Stage.BENCH_TOP + .25).toFloat())
+    }
+
+    @Test fun pullUpRisesAndKeepsFeetOffTheFloor() {
+        val m = Presets.all.getValue("Pull-up")
+        val b = Baker.bake(m, emptyMap())
+        val top = frameAt(b, (m.holdTime(0) + m.moveTime(0) + m.holdTime(1) / 2).toDouble())
+        assertTrue(pelvisY(b, top) > pelvisY(b, 0) + .25f)
+        assertTrue(pelvisY(b, 0) > 1.0f)
+    }
+
+    @Test fun cablesFollowTheHands() {
+        listOf("Cable curl", "Triceps pushdown", "Cable crossover").forEach { name ->
+            val b = Baker.bake(Presets.all.getValue(name), emptyMap())
+            val np = b.pieces.size
+            // some piece (cable or handle) moves between frames, the column does not
+            val moving = (0 until np).count { i -> (0 until 12).any { c -> kotlin.math.abs(b.propRows[i * 12 + c] - b.propRows[((b.frames / 2) * np + i) * 12 + c]) > 1e-3 } }
+            assertTrue(name, moving in 1 until np)
+        }
+    }
+
+    @Test fun startersGetTheNewMovementsOnce() {
+        val old = Seed.initial().exercises.map { if (it.id == "seed_bench") it.copy(movement = Movement(listOf(emptyMap()))) else it }
+        // data from before presets were tracked: replaced
+        assertEquals("Bench press", Seed.withMovements(old, 1).first { it.id == "seed_bench" }.movement!!.preset)
+        // edited by the user since: kept
+        assertEquals(null, Seed.withMovements(old, DATA_VERSION).first { it.id == "seed_bench" }.movement!!.preset)
+    }
+
     @Test fun bakedFileRoundTrip() {
-        val b = Baker.bake(Presets.all.getValue("Lateral raise"), emptyMap())
+        val b = Baker.bake(Presets.all.getValue("Bench press"), emptyMap())
         val f = File.createTempFile("motion", ".bin")
         Baked.write(f, 42, b)
         val (key, back) = Baked.read(f)!!
         assertEquals(42, key)
         assertEquals(b.frames, back.frames)
-        assertTrue(b.rows.contentEquals(back.rows) && b.bulge.contentEquals(back.bulge))
+        assertTrue(b.rows.contentEquals(back.rows) && b.bulge.contentEquals(back.bulge) && b.propRows.contentEquals(back.propRows) && b.view.contentEquals(back.view))
+        assertEquals(b.pieces.map { it.shape to it.color }, back.pieces.map { it.shape to it.color })
         f.delete()
     }
 

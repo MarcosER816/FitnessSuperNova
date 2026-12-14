@@ -6,6 +6,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.SystemClock
 import com.fitnesssupernova.anim.Baked
+import com.fitnesssupernova.anim.Props
 import com.fitnesssupernova.anim.Poser
 import com.fitnesssupernova.data.Muscle
 import com.fitnesssupernova.data.MuscleCatalog
@@ -36,6 +37,8 @@ data class BodyProps(
     val deep: Boolean = false,
     /** a baked exercise movement to play in a loop (or one still pose); null = standing */
     val motion: Baked? = null,
+    /** move the camera to frame the movement (and its best side) when a new one arrives */
+    val frameMotion: Boolean = true,
 )
 
 /** Muscle positions for the camera, from the catalogue's fitted ellipsoids. */
@@ -66,7 +69,7 @@ class Camera {
         fun l(a: Float, b: Float) = a + (b - a) * k
         yaw = l(yaw, gYaw); pitch = l(pitch, gPitch); dist = l(dist, gDist)
         tx = l(tx, gtx); ty = l(ty, gty); tz = l(tz, gtz)
-        return abs(yaw - gYaw) + abs(pitch - gPitch) + abs(dist - gDist) + abs(ty - gty) + abs(tz - gtz) > 0.001f
+        return abs(yaw - gYaw) + abs(pitch - gPitch) + abs(dist - gDist) + abs(tx - gtx) + abs(ty - gty) + abs(tz - gtz) > 0.001f
     }
 
     fun snap() { yaw = gYaw; pitch = gPitch; dist = gDist; tx = gtx; ty = gty; tz = gtz }
@@ -102,6 +105,15 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private val bulge = FloatArray(NMS * 4)
     private var playing: Baked? = null
     private var playStart = 0L
+    private var propProgram = 0
+    private var cylVbo = 0; private var cylCount = 0
+    private var boxVbo = 0; private var boxCount = 0
+    private var propRows = FloatArray(0)
+    private val floorRows = FloatArray(12)
+    /** the movement view the camera was last moved to (centre, radius, yaw) */
+    private var framed: FloatArray? = null
+    /** set by Body3D on first show: jump to the first movement's view instead of flying there */
+    @Volatile var snapNextFrame = true
     @Volatile private var width = 1
     @Volatile private var height = 1
 
@@ -115,6 +127,17 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
         skin = max[0] >= Poser.NB * 3 + NMS + NK + 8
         program = buildProgram(asset("shaders/body.vert"), asset("shaders/body.frag"))
         chunks = Glb.load(context).map { upload(it) }
+        propProgram = buildProgram(asset("shaders/prop.vert"), asset("shaders/body.frag"))
+        fun vbo(data: FloatArray): Int {
+            val id = IntArray(1).also { GLES20.glGenBuffers(1, it, 0) }[0]
+            val fb = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(data).also { it.position(0) }
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, id)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, GLES20.GL_STATIC_DRAW)
+            return id
+        }
+        PropMeshes.cylinder().let { cylVbo = vbo(it); cylCount = it.size / 6 }
+        PropMeshes.box().let { boxVbo = vbo(it); boxCount = it.size / 6 }
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
@@ -155,6 +178,8 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val p = props
         val animating: Boolean
         val eye: FloatArray
+        val motion = p.motion
+        if (motion != null && p.frameMotion && motion !== playing) frameView(motion.view)
         synchronized(lock) {
             animating = camera.step(0.16f)
             computeMatrices()
@@ -171,10 +196,11 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
         GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uTissue"), tissue, tissue, tissue)
         GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uMus"), NK, musColors, 0)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uDesat"), if (p.deep) 0.75f else 0f)
-        val motion = p.motion
+        if (motion !== playing) { playing = motion; playStart = SystemClock.uptimeMillis() }
+        val np = motion?.pieces?.size ?: 0
+        if (propRows.size < np * 12) propRows = FloatArray(np * 12)
         if (skin) {
-            if (motion !== playing) { playing = motion; playStart = SystemClock.uptimeMillis() }
-            if (motion != null) motion.sample((SystemClock.uptimeMillis() - playStart) / 1000.0, boneRows, bulge)
+            if (motion != null) motion.sample((SystemClock.uptimeMillis() - playStart) / 1000.0, boneRows, bulge, propRows)
             else { boneRows.fill(0f); for (b in 0 until Poser.NB) { boneRows[b * 12] = 1f; boneRows[b * 12 + 5] = 1f; boneRows[b * 12 + 10] = 1f }; bulge.fill(0f) }
             GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uB"), Poser.NB * 3, boneRows, 0)
             GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uMs"), NMS, bulge, 0)
@@ -196,7 +222,67 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
         }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        // equipment and the floor, only with a movement on a GPU that can play it
+        if (skin && motion != null && propProgram != 0) drawProps(motion, np, eye, bg)
         if (animating || p.blink != null || (skin && motion != null && motion.frames > 1)) view?.requestRender()
+    }
+
+    private fun drawProps(motion: Baked, np: Int, eye: FloatArray, bg: Int) {
+        GLES20.glUseProgram(propProgram)
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(propProgram, "uVP"), 1, false, vp, 0)
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(propProgram, "uEye"), eye[0], eye[1], eye[2])
+        val uR = GLES20.glGetUniformLocation(propProgram, "uR")
+        val uColor = GLES20.glGetUniformLocation(propProgram, "uColor")
+        val aPos = GLES20.glGetAttribLocation(propProgram, "aPos")
+        val aNor = GLES20.glGetAttribLocation(propProgram, "aNor")
+        // GL state left by the body: turn off its other attribute arrays
+        for (i in 2 until 8) GLES20.glDisableVertexAttribArray(i)
+        var bound = -1
+        fun draw(shape: Int, rows: FloatArray, off: Int, color: Int) {
+            if (bound != shape) {
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, if (shape == Props.BOX) boxVbo else cylVbo)
+                GLES20.glEnableVertexAttribArray(aPos)
+                GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 24, 0)
+                GLES20.glEnableVertexAttribArray(aNor)
+                GLES20.glVertexAttribPointer(aNor, 3, GLES20.GL_FLOAT, false, 24, 12)
+                bound = shape
+            }
+            GLES20.glUniform4fv(uR, 3, rows, off)
+            GLES20.glUniform3f(uColor, ((color shr 16) and 0xFF) / 255f, ((color shr 8) and 0xFF) / 255f, (color and 0xFF) / 255f)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, if (shape == Props.BOX) boxCount else cylCount)
+        }
+        // floor: a thin disc under the movement, a little lighter than the background
+        val v = motion.view
+        val r = maxOf(1.1f, v[3] * 1.25f)
+        floorRows.fill(0f)
+        floorRows[0] = r; floorRows[3] = v[0]; floorRows[5] = .01f; floorRows[7] = -.006f; floorRows[10] = r; floorRows[11] = v[2]
+        draw(Props.CYL, floorRows, 0, lerpColor(bg, 0xFF5A6070.toInt(), .22f))
+        for (i in 0 until np) { val pc = motion.pieces[i]; draw(pc.shape, propRows, i * 12, pc.color) }
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+    }
+
+    /** Moves the camera to see the whole movement from its best side (only when the view really changed). */
+    private fun frameView(v: FloatArray) = synchronized(lock) {
+        val last = framed
+        val moved = last == null || abs(last[0] - v[0]) + abs(last[1] - v[1]) + abs(last[2] - v[2]) > .15f ||
+            v[3] / last[3] !in .83f..1.2f
+        val turned = last == null || abs(last[4] - v[4]) > .01f
+        if (!moved && !turned) return@synchronized
+        framed = v
+        if (moved) {
+            val aspect = width.toFloat() / height.coerceAtLeast(1)
+            val half = minOf(16f, Math.toDegrees(kotlin.math.atan(kotlin.math.tan(Math.toRadians(16.0)) * aspect)).toFloat())
+            camera.gtx = v[0]; camera.gty = v[1]; camera.gtz = v[2]
+            camera.gDist = (v[3] * .92f / sin(Math.toRadians(half.toDouble())).toFloat()).coerceIn(.8f, MAX_DIST)
+            camera.gPitch = .12f
+        }
+        if (turned) {
+            var diff = (v[4] - camera.yaw) % (2 * PI.toFloat())
+            if (diff > PI) diff -= 2 * PI.toFloat()
+            if (diff < -PI) diff += 2 * PI.toFloat()
+            camera.gYaw = camera.yaw + diff
+        }
+        if (snapNextFrame) { camera.snap(); snapNextFrame = false }
     }
 
     // ---------- camera control (UI thread) ----------
@@ -208,11 +294,12 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
     }
 
     fun zoom(factor: Float) = synchronized(lock) {
-        camera.gDist = (camera.gDist / factor).coerceIn(0.4f, 5f)
+        camera.gDist = (camera.gDist / factor).coerceIn(0.4f, MAX_DIST)
         camera.dist = camera.gDist
     }
 
     fun focus(group: MuscleGroup?, keepYaw: Boolean = false) = synchronized(lock) {
+        framed = null
         if (group == null) {
             camera.gtx = 0f; camera.gty = 0.92f; camera.gtz = 0f; camera.gDist = 3.2f
             if (!keepYaw) camera.gPitch = 0.08f
@@ -306,6 +393,7 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
     companion object {
         val NK = MuscleCatalog.muscles.size
+        private const val MAX_DIST = 7f
         /** bulge uniforms: two sides per muscle, four per vec4 */
         val NMS = (NK * 2 + 3) / 4
         private val ATTR_NAMES = arrayOf("aPos", "aNor", "aCol", "aMus", "aJ", "aW", "aBl", "aBn")

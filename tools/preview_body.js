@@ -36,7 +36,24 @@ window.render=(glbB64,vs,fs,NK,mus,view,motion)=>{
  for(const m of meshes){['aPos','aNor','aCol','aMus','aJ','aW','aBl','aBn'].forEach((n,i)=>{const a=m.at[keys[i]],loc=gl.getAttribLocation(p,n);if(loc<0)return;const b=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a.data,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,a.n,a.type,a.norm,0,0);});
   const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.idx,gl.STATIC_DRAW);gl.drawElements(gl.TRIANGLES,m.idx.length,gl.UNSIGNED_SHORT,0);}
+ if(motion&&motion.pieces)drawProps(gl,vp,e,motion);
  return gl.getError();};
+function cylinder(seg){const v=[];const put=(...a)=>v.push(...a);for(let i=0;i<seg;i++){const a0=2*Math.PI*i/seg,a1=2*Math.PI*(i+1)/seg;
+ const x0=Math.sin(a0),z0=Math.cos(a0),x1=Math.sin(a1),z1=Math.cos(a1);
+ put(x0,-.5,z0,x0,0,z0,x1,-.5,z1,x1,0,z1,x1,.5,z1,x1,0,z1, x0,-.5,z0,x0,0,z0,x1,.5,z1,x1,0,z1,x0,.5,z0,x0,0,z0,
+ 0,.5,0,0,1,0,x0,.5,z0,0,1,0,x1,.5,z1,0,1,0, 0,-.5,0,0,-1,0,x1,-.5,z1,0,-1,0,x0,-.5,z0,0,-1,0);}return new Float32Array(v);}
+function box(){const v=[];const F=[[1,0,0,0,1,0,0,0,1],[-1,0,0,0,0,1,0,1,0],[0,1,0,0,0,1,1,0,0],[0,-1,0,1,0,0,0,0,1],[0,0,1,1,0,0,0,1,0],[0,0,-1,0,1,0,1,0,0]];
+ for(const f of F){const c=(a,b)=>[0,1,2].map(i=>f[i]*.5+f[3+i]*a+f[6+i]*b);const q=[c(-.5,-.5),c(.5,-.5),c(.5,.5),c(-.5,.5)];for(const k of [0,1,2,0,2,3])v.push(...q[k],f[0],f[1],f[2]);}return new Float32Array(v);}
+function drawProps(gl,vp,e,m){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o;};
+ const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,window._pvs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,window._pfs));gl.bindAttribLocation(p,0,'aPos');gl.linkProgram(p);gl.useProgram(p);
+ for(let i=0;i<8;i++)gl.disableVertexAttribArray(i);
+ gl.uniformMatrix4fv(gl.getUniformLocation(p,'uVP'),false,vp);gl.uniform3fv(gl.getUniformLocation(p,'uEye'),e);
+ const meshes=[cylinder(24),box()].map(d=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);return {b,n:d.length/6};});
+ const aP=gl.getAttribLocation(p,'aPos'),aN=gl.getAttribLocation(p,'aNor');
+ const draw=(shape,rows,color)=>{const mm=meshes[shape];gl.bindBuffer(gl.ARRAY_BUFFER,mm.b);gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(aN);gl.vertexAttribPointer(aN,3,gl.FLOAT,false,24,12);
+  gl.uniform4fv(gl.getUniformLocation(p,'uR'),new Float32Array(rows));gl.uniform3f(gl.getUniformLocation(p,'uColor'),(color>>16&255)/255,(color>>8&255)/255,(color&255)/255);gl.drawArrays(gl.TRIANGLES,0,mm.n);};
+ const v=m.view,r=Math.max(1.1,v[3]*1.25);draw(0,[r,0,0,v[0],0,.01,0,-.006,0,0,r,v[2]],0x1F232B);
+ m.pieces.forEach((pc,i)=>draw(pc[0],m.props.slice(i*12,i*12+12),pc[1]));}
 </script>`;
 
 const hex = c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, 1];
@@ -59,20 +76,31 @@ function colors(focus, selected) {
   const glb = fs.readFileSync(path.join(assets, 'body.glb')).toString('base64');
   const vs = fs.readFileSync(path.join(assets, 'shaders/body.vert'), 'utf8');
   const fs_ = fs.readFileSync(path.join(assets, 'shaders/body.frag'), 'utf8');
+  await page.evaluate(([a, b]) => { window._pvs = a; window._pfs = b; }, [fs.readFileSync(path.join(assets, 'shaders/prop.vert'), 'utf8'), fs.readFileSync(path.join(assets, 'shaders/body.frag'), 'utf8')]);
+  // same framing as BodyRenderer.frameView (portrait 540 × 960)
+  const framing = v => { const half = Math.min(16, Math.atan(Math.tan(16 * Math.PI / 180) * 540 / 960) * 180 / Math.PI);
+    return { tx: v[0], ty: v[1], tz: v[2], dist: Math.min(7, v[3] * .92 / Math.sin(half * Math.PI / 180)), pitch: .12,
+      yaw: process.env.YAW ? Number(process.env.YAW) : v[4], tissue: 0.85, deep: false }; };
   const whole = { tx: 0, ty: 0.92, tz: 0, dist: 3.2, pitch: 0.08, yaw: 0, tissue: 0.85, deep: false };
   const motionDir = process.argv[3];
   if (motionDir) {
     const names = (process.argv[4] || 'Squat,Biceps_curl').split(',');
     const readMotion = f => { const b = fs.readFileSync(f); const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-      const nb = dv.getInt32(12, true), nm = dv.getInt32(16, true), frames = dv.getInt32(20, true);
-      const fl = new Float32Array(b.buffer.slice(b.byteOffset + 28, b.byteOffset + b.byteLength));
-      return { frames, frame: f => ({ rows: Array.from(fl.subarray(f * nb * 12, (f + 1) * nb * 12)), bulge: Array.from(fl.subarray(frames * nb * 12 + f * nm, frames * nb * 12 + (f + 1) * nm)) }) }; };
+      if (dv.getInt32(4, true) !== 2) throw new Error(f + ': not a v2 motion file');
+      const nb = dv.getInt32(12, true), nm = dv.getInt32(16, true), frames = dv.getInt32(20, true), np = dv.getInt32(28, true);
+      const view = [0, 1, 2, 3, 4].map(i => dv.getFloat32(32 + i * 4, true));
+      const pieces = []; for (let i = 0; i < np; i++) pieces.push([dv.getInt32(52 + i * 8, true), dv.getInt32(56 + i * 8, true) & 0xFFFFFF]);
+      const off = 52 + np * 8;
+      const fl = new Float32Array(b.buffer.slice(b.byteOffset + off, b.byteOffset + b.byteLength));
+      const R = frames * nb * 12, M = frames * nm;
+      return { frames, view, frame: f => ({ rows: Array.from(fl.subarray(f * nb * 12, (f + 1) * nb * 12)), bulge: Array.from(fl.subarray(R + f * nm, R + (f + 1) * nm)),
+        pieces, view, props: Array.from(fl.subarray(R + M + f * np * 12, R + M + (f + 1) * np * 12)) }) }; };
     for (const name of names) {
       const m = readMotion(path.join(motionDir, name + '.bin'));
       for (const ph of (process.env.PHASES ? process.env.PHASES.split(',').map(Number) : [0, 0.25, 0.5])) {
         const f = Math.floor(ph * m.frames);
         const err = await page.evaluate(([g, v, f2, n, mu, w, mo]) => window.render(g, v, f2, n, mu, w, mo),
-          [glb, vs, fs_, muscles.length, colors(), { tx: 0, ty: 0.85, tz: 0, dist: 4.2, pitch: 0.08, yaw: Number(process.env.YAW || 0.6), tissue: 0.85, deep: false }, m.frame(f)]);
+          [glb, vs, fs_, muscles.length, colors(), framing(m.view), m.frame(f)]);
         if (err) console.log(name, 'GL error', err);
         await page.screenshot({ path: path.join(out, `${name}_${String(Math.round(ph * 100)).padStart(3, '0')}.png`) });
       }

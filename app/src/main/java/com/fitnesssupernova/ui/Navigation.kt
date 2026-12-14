@@ -49,6 +49,8 @@ sealed class Route {
         val keys: SnapshotStateList<Map<String, Map<String, Float>>> = mutableStateListOf()
         var loaded = false
         var seconds by mutableFloatStateOf(2.4f)
+        /** everything but the poses: support, equipment, timing (one entry per pose), view, preset name */
+        var meta by mutableStateOf(com.fitnesssupernova.data.Movement())
         var sel by mutableIntStateOf(0)
         var joint by mutableStateOf("shoulder")
         var side by mutableStateOf("")

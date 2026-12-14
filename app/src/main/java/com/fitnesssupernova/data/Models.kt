@@ -20,16 +20,40 @@ data class Exercise(
 )
 
 /**
- * An exercise movement: poses the body loops through, cosine-eased from one to the next.
+ * An exercise movement: poses the body loops through, eased from one to the next.
  * Each pose maps a joint ("elbow" = both sides) or one side ("elbowL", "elbowR") to axis → degrees,
- * using the joints and ranges of anim/Skeleton.kt.
+ * using the joints and ranges of anim/Skeleton.kt. The extra key "body" tilts the whole body
+ * (x: lean forward, 90 = face down, -90 = on the back; z: roll onto a side).
  */
 @Serializable
 data class Movement(
     val keys: List<Map<String, Map<String, Float>>> = emptyList(),
-    /** one full loop */
+    /** one full loop when [moves] is empty (split evenly between the poses) */
     val seconds: Float = 2.4f,
-)
+    /** what holds the body up: [SUPPORT_FEET], [SUPPORT_BENCH], [SUPPORT_SEAT], [SUPPORT_FLOOR] or [SUPPORT_HANG] */
+    val support: String = SUPPORT_FEET,
+    /** equipment drawn with the body, see anim/Props.kt (barbell, dumbbells, bench, bar, cable_low, cable_high, ...) */
+    val props: List<String> = emptyList(),
+    /** seconds of pause at each pose */
+    val holds: List<Float> = emptyList(),
+    /** seconds from each pose to the next (lifting fast, lowering slowly); empty = [seconds] split evenly */
+    val moves: List<Float> = emptyList(),
+    /** best camera angle around the body in radians (0 = front, 1.57 = from the figure's left); null = three-quarter */
+    val viewYaw: Float? = null,
+    /** the ready-made movement this is (kept up to date with the app); null once edited */
+    val preset: String? = null,
+) {
+    /** seconds of the move out of pose [i] */
+    fun moveTime(i: Int): Float = moves.getOrNull(i) ?: (seconds / keys.size.coerceAtLeast(1))
+    fun holdTime(i: Int): Float = holds.getOrNull(i) ?: 0f
+    val loopSeconds: Float get() = if (keys.size <= 1) seconds else keys.indices.sumOf { (moveTime(it) + holdTime(it)).toDouble() }.toFloat()
+}
+
+const val SUPPORT_FEET = "feet"
+const val SUPPORT_BENCH = "bench"
+const val SUPPORT_SEAT = "seat"
+const val SUPPORT_FLOOR = "floor"
+const val SUPPORT_HANG = "hang"
 
 @Serializable
 data class SetPlan(val reps: Int = 10, val weight: Double = 0.0)
@@ -135,9 +159,12 @@ data class Prefs(
 
 const val PLAN_REST = "REST"
 
+/** 2: starter exercises got the reworked movements (body positions, equipment, tempo) */
+const val DATA_VERSION = 2
+
 @Serializable
 data class AppData(
-    val version: Int = 1,
+    val version: Int = DATA_VERSION,
     val exercises: List<Exercise> = emptyList(),
     val routines: List<Routine> = emptyList(),
     val sessions: List<Session> = emptyList(),

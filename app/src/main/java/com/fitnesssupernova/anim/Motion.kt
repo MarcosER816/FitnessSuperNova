@@ -4,6 +4,9 @@ import android.content.Context
 import com.fitnesssupernova.data.AppJson
 import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.Movement
+import com.fitnesssupernova.data.MuscleCatalog
+import com.fitnesssupernova.data.SUPPORT_FEET
+import com.fitnesssupernova.data.SUPPORT_HANG
 import com.fitnesssupernova.engine.Engine
 import java.io.File
 import java.nio.ByteBuffer
@@ -12,46 +15,63 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * A movement baked for playback: per frame, every bone as 3 rows of a 3×4 matrix (rest → posed),
- * and every muscle's bulge (catalogue order, left side then right). Playing it costs no posing work.
+ * every muscle's bulge (catalogue order, left side then right) and every piece of equipment's 3×4 rows.
+ * [view] = centre x, y, z, radius and best camera yaw, so the camera can frame the whole movement.
+ * Playing it costs no posing work.
  */
-class Baked(val frames: Int, val fps: Int, val rows: FloatArray, val bulge: FloatArray) {
+class Baked(
+    val frames: Int, val fps: Int, val rows: FloatArray, val bulge: FloatArray,
+    val pieces: List<Props.Piece> = emptyList(), val propRows: FloatArray = FloatArray(0),
+    val view: FloatArray = floatArrayOf(0f, .92f, 0f, 1f, .6f),
+) {
     val nb = rows.size / (frames * 12)
     val nm = bulge.size / frames
     val seconds get() = frames / fps.toFloat()
 
-    /** Fills [outRows] / [outBulge] for time [t] (seconds, looping), blending neighbouring frames. */
-    fun sample(t: Double, outRows: FloatArray, outBulge: FloatArray) {
+    /** Fills [outRows] / [outBulge] / [outProps] for time [t] (seconds, looping), blending neighbouring frames. */
+    fun sample(t: Double, outRows: FloatArray, outBulge: FloatArray, outProps: FloatArray? = null) {
         val pos = ((t * fps) % frames + frames) % frames
         val f0 = floor(pos).toInt() % frames
         val f1 = (f0 + 1) % frames
         val u = (pos - floor(pos)).toFloat()
-        val rs = nb * 12
-        for (i in 0 until rs) outRows[i] = rows[f0 * rs + i] * (1 - u) + rows[f1 * rs + i] * u
-        for (i in 0 until nm) outBulge[i] = bulge[f0 * nm + i] * (1 - u) + bulge[f1 * nm + i] * u
+        fun lerp(src: FloatArray, n: Int, out: FloatArray) { for (i in 0 until n) out[i] = src[f0 * n + i] * (1 - u) + src[f1 * n + i] * u }
+        lerp(rows, nb * 12, outRows)
+        lerp(bulge, nm, outBulge)
+        if (outProps != null && pieces.isNotEmpty()) lerp(propRows, pieces.size * 12, outProps)
     }
 
     companion object {
         const val FPS = 20
         private const val MAGIC = 0x46534E41 // "FSNA"
+        private const val VERSION = 2
 
+        /** null when missing, unreadable or of an older format (it is then baked again) */
         fun read(f: File): Pair<Int, Baked>? = runCatching {
             val bb = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
-            if (bb.int != MAGIC || bb.int != 1) return null
-            val key = bb.int; val nb = bb.int; val nm = bb.int; val frames = bb.int; val fps = bb.int
-            val rows = FloatArray(frames * nb * 12).also { bb.asFloatBuffer().get(it) }
-            bb.position(bb.position() + rows.size * 4)
-            val bulge = FloatArray(frames * nm).also { bb.asFloatBuffer().get(it) }
-            key to Baked(frames, fps, rows, bulge)
+            if (bb.int != MAGIC || bb.int != VERSION) return null
+            val key = bb.int; val nb = bb.int; val nm = bb.int; val frames = bb.int; val fps = bb.int; val np = bb.int
+            val view = FloatArray(5) { bb.float }
+            val pieces = List(np) { Props.Piece(bb.int, bb.int) }
+            fun floats(n: Int) = FloatArray(n) { bb.float }
+            val rows = floats(frames * nb * 12)
+            val bulge = floats(frames * nm)
+            val props = floats(frames * np * 12)
+            key to Baked(frames, fps, rows, bulge, pieces, props, view)
         }.getOrNull()
 
         fun write(f: File, key: Int, b: Baked) {
-            val bb = ByteBuffer.allocate(28 + (b.rows.size + b.bulge.size) * 4).order(ByteOrder.LITTLE_ENDIAN)
-            bb.putInt(MAGIC).putInt(1).putInt(key).putInt(b.nb).putInt(b.nm).putInt(b.frames).putInt(b.fps)
+            val n = 8 * 4 + 5 * 4 + b.pieces.size * 8 + (b.rows.size + b.bulge.size + b.propRows.size) * 4
+            val bb = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+            bb.putInt(MAGIC).putInt(VERSION).putInt(key).putInt(b.nb).putInt(b.nm).putInt(b.frames).putInt(b.fps).putInt(b.pieces.size)
+            b.view.forEach { bb.putFloat(it) }
+            b.pieces.forEach { bb.putInt(it.shape).putInt(it.color) }
             b.rows.forEach { bb.putFloat(it) }
             b.bulge.forEach { bb.putFloat(it) }
+            b.propRows.forEach { bb.putFloat(it) }
             f.parentFile?.mkdirs()
             val tmp = File(f.path + ".tmp")
             tmp.writeBytes(bb.array())
@@ -62,19 +82,29 @@ class Baked(val frames: Int, val fps: Int, val rows: FloatArray, val bulge: Floa
 
 /** Turns a movement into frames, using the posing code once. */
 object Baker {
-    /** The pose at loop phase [ph] (0..1): keyframes in a loop, cosine-eased between neighbours. */
-    fun poseAt(m: Movement, ph: Double): PoseDef {
+    /**
+     * The pose at time [t] seconds into the loop: each pose is held for its hold time, then eases
+     * into the next one over its move time (slow at both ends, like a controlled rep).
+     */
+    fun poseAt(m: Movement, t: Double): PoseDef {
         val n = m.keys.size
         if (n == 0) return emptyMap()
         if (n == 1) return m.keys[0]
-        val seg = ph * n
-        val i = floor(seg).toInt() % n
-        val e = (.5 - .5 * cos(PI * (seg - floor(seg)))).toFloat()
-        val a = m.keys[i]; val b = m.keys[(i + 1) % n]
-        return (a.keys + b.keys).associateWith { k ->
-            val ja = a[k] ?: emptyMap(); val jb = b[k] ?: emptyMap()
-            (ja.keys + jb.keys).associateWith { ax -> (ja[ax] ?: 0f) * (1 - e) + (jb[ax] ?: 0f) * e }
+        val total = m.loopSeconds.toDouble()
+        var x = ((t % total) + total) % total
+        for (i in 0 until n) {
+            val h = m.holdTime(i).toDouble(); val d = m.moveTime(i).toDouble().coerceAtLeast(1e-3)
+            if (x < h) return m.keys[i]
+            x -= h
+            if (x < d || i == n - 1) return blend(m.keys[i], m.keys[(i + 1) % n], (.5 - .5 * cos(PI * (x / d).coerceIn(0.0, 1.0))).toFloat())
+            x -= d
         }
+        return m.keys[0]
+    }
+
+    private fun blend(a: PoseDef, b: PoseDef, e: Float): PoseDef = (a.keys + b.keys).associateWith { k ->
+        val ja = a[k] ?: emptyMap(); val jb = b[k] ?: emptyMap()
+        (ja.keys + jb.keys).associateWith { ax -> (ja[ax] ?: 0f) * (1 - e) + (jb[ax] ?: 0f) * e }
     }
 
     /** Working muscles bulge more: main muscles as in the reference, helpers half as much. */
@@ -83,24 +113,64 @@ object Baker {
         return Engine.involvedMuscles(ex).associateWith { if (it in main) .35 else .175 }
     }
 
+    fun frameCount(m: Movement) = if (m.keys.size <= 1) 1 else (m.loopSeconds * Baked.FPS).roundToInt().coerceAtLeast(2)
+
     fun bake(m: Movement, act: Map<String, Double>): Baked {
-        val frames = if (m.keys.size <= 1) 1 else (m.seconds * Baked.FPS).roundToInt().coerceAtLeast(2)
-        val nb = Poser.NB; val nm = Poser.NK * 2
+        val frames = frameCount(m)
+        val nb = Poser.NB; val nk = Poser.NK; val nm = nk * 2
+        val dt = m.loopSeconds.toDouble() / frames
+        // 1. pose every frame, tilt it as a whole
+        val defs = List(frames) { poseAt(m, it * dt) }
+        val posed = defs.map { Poser.pose(it) }
+        val tilted = posed.indices.map {
+            if (m.support == SUPPORT_FEET && defs[it]["body"] == null) Stage.flatFeet(Stage.balance(posed[it].matrices), posed[it].angles)
+            else Stage.tilt(posed[it].matrices, defs[it])
+        }
+        // 2. rest it on its support (hanging: one bar height that keeps the feet up all the way)
+        val barY = if (m.support == SUPPORT_HANG) Stage.barHeight(tilted) else Stage.BAR_MIN
+        val placed = tilted.map { Stage.place(it, m.support, barY) }
+        // 3. muscles: shape from the joint angles; the working muscles' effort follows the rep,
+        //    strongest where each one is shortest (fully contracted), easing off where it is stretched
+        val len = posed.map { Poser.lengths(it.angles) }
+        val actK = DoubleArray(nm) { k -> act[MuscleCatalog.muscles[k % nk].id] ?: 0.0 }
+        val lo = DoubleArray(nm) { k -> len.minOf { it[k] } }
+        val hi = DoubleArray(nm) { k -> len.maxOf { it[k] } }
         val rows = FloatArray(frames * nb * 12)
         val bulge = FloatArray(frames * nm)
         for (f in 0 until frames) {
-            val posed = Poser.pose(poseAt(m, f.toDouble() / frames))
-            posed.matrices.forEachIndexed { b, mx ->
+            placed[f].forEachIndexed { b, mx ->
                 val o = (f * nb + b) * 12
                 for (r in 0 until 3) for (c in 0 until 4) rows[o + r * 4 + c] = mx[c * 4 + r].toFloat()
             }
-            Poser.bulge(posed.angles, act).copyInto(bulge, f * nm)
+            for (k in 0 until nm) {
+                val range = hi[k] - lo[k]
+                val phase = if (range > .08) (len[f][k] - lo[k]) / range else .5
+                bulge[f * nm + k] = Poser.squash(len[f][k] + actK[k] * (.35 + 1.3 * phase))
+            }
         }
-        return Baked(frames, Baked.FPS, rows, bulge)
+        val props = Props.build(m, placed, barY)
+        return Baked(frames, Baked.FPS, rows, bulge, props.pieces, props.rows, view(m, placed, props))
     }
 
-    /** One still frame, for the movement editor's live preview. */
-    fun still(def: PoseDef, act: Map<String, Double> = emptyMap()) = bake(Movement(listOf(def)), act)
+    /** centre and radius around the whole movement (body and equipment), and the camera yaw */
+    private fun view(m: Movement, frames: List<Array<DoubleArray>>, props: Props.Built): FloatArray {
+        val lo = DoubleArray(3) { 1e9 }; val hi = DoubleArray(3) { -1e9 }
+        fun take(p: DoubleArray, r: Double) { for (i in 0 until 3) { lo[i] = minOf(lo[i], p[i] - r); hi[i] = maxOf(hi[i], p[i] + r) } }
+        for (ms in frames) for (p in Stage.points) take(Stage.pt(ms, p), p.r)
+        // equipment: centres of the pieces near the body (long bars and columns would zoom out too far)
+        val np = props.pieces.size
+        for (f in frames.indices) for (i in 0 until np) {
+            val o = (f * np + i) * 12
+            take(doubleArrayOf(props.rows[o + 3].toDouble(), props.rows[o + 7].toDouble(), props.rows[o + 11].toDouble()), .05)
+        }
+        val c = DoubleArray(3) { (lo[it] + hi[it]) / 2 }
+        val r = sqrt((0 until 3).sumOf { ((hi[it] - lo[it]) / 2).let { d -> d * d } })
+        return floatArrayOf(c[0].toFloat(), c[1].toFloat(), c[2].toFloat(), r.toFloat(), m.viewYaw ?: .6f)
+    }
+
+    /** One still frame, for the movement editor's live preview (the editor keeps the movement's support and equipment). */
+    fun still(def: PoseDef, act: Map<String, Double> = emptyMap(), m: Movement = Movement()) =
+        bake(m.copy(keys = listOf(def), holds = emptyList(), moves = emptyList()), act)
 }
 
 /**
@@ -111,7 +181,7 @@ object MotionStore {
     private val cache = HashMap<String, Pair<Int, Baked>>()
 
     private fun key(ex: Exercise, m: Movement) =
-        (AppJson.encodeToString(Movement.serializer(), m) + Baker.effort(ex).toSortedMap().toString() + Skeleton.bones.size).hashCode()
+        (AppJson.encodeToString(Movement.serializer(), m.copy(preset = null)) + Baker.effort(ex).toSortedMap().toString() + Skeleton.bones.size).hashCode()
 
     private fun file(ctx: Context, id: String) = File(File(ctx.filesDir, "anim"), id.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".bin")
 

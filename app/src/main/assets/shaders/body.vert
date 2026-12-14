@@ -46,6 +46,8 @@ void main() {
         int k = int(aMus.x + 0.5) + (aPos.x < 0.0 ? NK : 0);
         float f = bulgeOf(k);
         p += aBl.xyz * (BULGE_SCALE * f);
+        // a working muscle at full contraction lights up
+        c = mix(c, c * 1.5 + vec3(0.05), smoothstep(0.45, 1.0, f) * aMus.y / 255.0);
         n = normalize(n - aBn.xyz * (BULGE_N_SCALE * f));
     }
     int j0 = int(aJ.x + 0.5) * 3;

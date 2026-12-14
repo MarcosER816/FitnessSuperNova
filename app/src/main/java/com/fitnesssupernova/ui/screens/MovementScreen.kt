@@ -29,8 +29,14 @@ import com.fitnesssupernova.anim.Baked
 import com.fitnesssupernova.anim.Baker
 import com.fitnesssupernova.anim.MotionStore
 import com.fitnesssupernova.anim.Presets
+import com.fitnesssupernova.anim.Props
 import com.fitnesssupernova.anim.Skeleton
 import com.fitnesssupernova.data.Movement
+import com.fitnesssupernova.data.SUPPORT_BENCH
+import com.fitnesssupernova.data.SUPPORT_FEET
+import com.fitnesssupernova.data.SUPPORT_FLOOR
+import com.fitnesssupernova.data.SUPPORT_HANG
+import com.fitnesssupernova.data.SUPPORT_SEAT
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
 import com.fitnesssupernova.ui.LocalPalette
@@ -68,18 +74,21 @@ fun MovementScreen(route: Route.ExerciseMovement) {
     if (!route.loaded) {
         route.loaded = true
         val m = ex.movement ?: Movement(listOf(emptyMap(), emptyMap()))
-        route.keys.addAll(m.keys.ifEmpty { listOf(emptyMap()) })
-        route.seconds = m.seconds
+        load(route, m)
     }
     val sel = route.sel.coerceIn(0, route.keys.size - 1)
     val effort = remember(ex.strain) { Baker.effort(ex) }
     val colors = remember(ex.strain, p) { shareColors(p, ex) }
+    val meta = route.meta
+    /** any change makes this the user's own movement (no longer kept in step with a ready-made one) */
+    fun edit(f: (Movement) -> Movement) { route.meta = f(route.meta).copy(preset = null) }
+    fun movement() = meta.copy(keys = route.keys.toList())
 
     // still preview of the pose being edited: posed right away (cheap); the loop is baked only when playing
-    val still = remember(route.keys.toList(), sel) { Baker.still(route.keys[sel], effort) }
+    val still = remember(route.keys.toList(), sel, meta) { Baker.still(route.keys[sel], effort, meta) }
     var loop by remember { mutableStateOf<Baked?>(null) }
-    LaunchedEffect(route.playing, route.keys.toList(), route.seconds) {
-        loop = if (route.playing) withContext(Dispatchers.Default) { Baker.bake(Movement(route.keys.toList(), route.seconds), effort) } else null
+    LaunchedEffect(route.playing, route.keys.toList(), meta) {
+        loop = if (route.playing) withContext(Dispatchers.Default) { Baker.bake(movement(), effort) } else null
     }
 
     Screen("Movement: ${ex.name}", onBack = { app.nav.pop() }) {
@@ -99,10 +108,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
         SectionTitle("Start from")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Presets.all.forEach { (name, m) ->
-                Chip(name) {
-                    route.keys.clear(); route.keys.addAll(m.keys.ifEmpty { listOf(emptyMap()) })
-                    route.seconds = m.seconds; route.sel = 0
-                }
+                Chip(name, selected = meta.preset == name) { load(route, m); route.sel = 0 }
             }
         }
 
@@ -111,10 +117,60 @@ fun MovementScreen(route: Route.ExerciseMovement) {
             route.keys.indices.forEach { i -> Chip("Pose ${i + 1}", selected = i == sel) { route.sel = i; route.playing = false } }
             if (route.keys.size < 8) Chip("+ Copy as new pose", color = p.accent2) {
                 route.keys.add(sel + 1, route.keys[sel]); route.sel = sel + 1; route.playing = false
+                edit { it.copy(holds = it.holds.toMutableList().apply { add(sel + 1, it.holdTime(sel)) },
+                    moves = it.moves.toMutableList().apply { add(sel + 1, it.moveTime(sel)) }) }
             }
             if (route.keys.size > 1) Chip("Remove pose", color = p.danger) {
                 route.keys.removeAt(sel); route.sel = (sel - 1).coerceAtLeast(0)
+                edit { it.copy(holds = it.holds.filterIndexed { i, _ -> i != sel }, moves = it.moves.filterIndexed { i, _ -> i != sel }) }
             }
+        }
+
+        SectionTitle("Body position")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SUPPORTS.forEach { (k, label) -> Chip(label, selected = meta.support == k) { edit { it.copy(support = k) } } }
+        }
+        CardBox(Modifier.fillMaxWidth()) {
+            val tilt = route.keys[sel]["body"]?.get("x") ?: 0f
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Whole body tilt (this pose)", color = p.text, modifier = Modifier.weight(1f))
+                Text("${tilt.roundToInt()}°", color = p.accent2, fontWeight = FontWeight.Bold)
+            }
+            Slider(
+                value = tilt, valueRange = -90f..90f,
+                onValueChange = { nv ->
+                    val cur = route.keys[sel]
+                    route.keys[sel] = cur + ("body" to ((cur["body"] ?: emptyMap()) + ("x" to nv.roundToInt().toFloat())))
+                    edit { it }
+                },
+                colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent),
+            )
+            Dim("90° = face down (push-up, plank), -90° = on the back (bench press, crunch). Standing movements keep their balance by themselves.")
+        }
+
+        SectionTitle("Equipment")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Props.labels.forEach { (k, label) ->
+                Chip(label, selected = k in meta.props, color = p.accent2) {
+                    edit { it.copy(props = if (k in it.props) it.props - k else it.props + k) }
+                }
+            }
+        }
+
+        SectionTitle("Timing of pose ${sel + 1}")
+        CardBox(Modifier.fillMaxWidth()) {
+            TimeSlider("Pause at this pose", meta.holdTime(sel), 0f..2f) { v ->
+                edit { it.copy(holds = List(route.keys.size) { i -> if (i == sel) v else it.holdTime(i) }) }
+            }
+            if (route.keys.size > 1) TimeSlider("Time to the next pose", meta.moveTime(sel), .3f..4f) { v ->
+                edit { it.copy(moves = List(route.keys.size) { i -> if (i == sel) v else it.moveTime(i) }) }
+            }
+            Dim("One loop: ${"%.1f".format(movement().loopSeconds)} s. Lift quickly (about 1 s) and lower slowly (about 2 s) for a controlled rep.")
+        }
+
+        SectionTitle("Best view")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VIEWS.forEach { (yaw, label) -> Chip(label, selected = (meta.viewYaw ?: .6f) == yaw) { edit { it.copy(viewYaw = yaw) } } }
         }
 
         SectionTitle("Joint")
@@ -144,6 +200,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
                         val r = nv.roundToInt().toFloat()
                         val cur = route.keys[sel]
                         route.keys[sel] = cur + (key to ((cur[key] ?: emptyMap()) + (ax to r)))
+                        edit { it }
                     },
                     valueRange = dof.min..dof.max,
                     colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent),
@@ -153,30 +210,20 @@ fun MovementScreen(route: Route.ExerciseMovement) {
                 SecondaryButton("Reset this joint", Modifier.weight(1f)) {
                     val cur = route.keys[sel]
                     route.keys[sel] = cur - key - (if (route.side.isEmpty()) setOf(joint + "L", joint + "R") else emptySet())
+                    edit { it }
                 }
-                SecondaryButton("Reset pose", Modifier.weight(1f)) { route.keys[sel] = emptyMap() }
+                SecondaryButton("Reset pose", Modifier.weight(1f)) { route.keys[sel] = emptyMap(); edit { it } }
             }
         }
 
-        SectionTitle("Speed")
-        CardBox(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("One loop", color = p.text, modifier = Modifier.weight(1f))
-                Text("${"%.1f".format(route.seconds)} s", color = p.accent2, fontWeight = FontWeight.Bold)
-            }
-            Slider(
-                value = route.seconds, onValueChange = { route.seconds = (it * 10).roundToInt() / 10f }, valueRange = 0.6f..6f,
-                colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent),
-            )
-            Dim("Muscles bend with the joints: contracting muscles bulge, stretched ones flatten, and this exercise's working muscles bulge more.")
-        }
+        Dim("Muscles bend with the joints: contracting muscles bulge, stretched ones flatten, and this exercise's working muscles bulge most, and light up, when fully contracted.")
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ex.movement != null) SecondaryButton("No movement", Modifier.weight(1f)) {
                 app.repo.upsertExercise(ex.copy(movement = null)); MotionStore.delete(ctx, ex.id); app.nav.pop()
             }
             PrimaryButton("Save movement", Modifier.weight(1f)) {
-                val saved = ex.copy(movement = Movement(route.keys.toList(), route.seconds))
+                val saved = ex.copy(movement = movement())
                 app.repo.upsertExercise(saved)
                 // bake once now; from here on the app only plays the stored frames
                 Thread { MotionStore.get(ctx, saved) }.start()
@@ -185,6 +232,33 @@ fun MovementScreen(route: Route.ExerciseMovement) {
         }
         Spacer8()
     }
+}
+
+private val SUPPORTS = linkedMapOf(
+    SUPPORT_FEET to "Standing", SUPPORT_BENCH to "Lying on a bench", SUPPORT_SEAT to "Seated",
+    SUPPORT_FLOOR to "On the floor", SUPPORT_HANG to "Hanging from a bar",
+)
+private val VIEWS = listOf(0f to "Front", .6f to "Three-quarter", 1.25f to "Side", 3.14f to "Back")
+
+/** Puts a movement into the editor; pose timings are spelled out per pose so they can be edited one by one. */
+private fun load(route: Route.ExerciseMovement, m: Movement) {
+    route.keys.clear(); route.keys.addAll(m.keys.ifEmpty { listOf(emptyMap()) })
+    val n = route.keys.size
+    route.meta = m.copy(keys = emptyList(), holds = List(n) { m.holdTime(it) }, moves = List(n) { m.copy(keys = route.keys.toList()).moveTime(it) })
+    route.seconds = m.seconds
+}
+
+@Composable
+private fun TimeSlider(label: String, v: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = p.text, modifier = Modifier.weight(1f))
+        Text("${"%.1f".format(v)} s", color = p.accent2, fontWeight = FontWeight.Bold)
+    }
+    Slider(
+        value = v.coerceIn(range), onValueChange = { onChange((it * 10).roundToInt() / 10f) }, valueRange = range,
+        colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent),
+    )
 }
 
 @Composable
