@@ -56,6 +56,9 @@ import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.gl.BodyRenderer
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.components.BarChart
@@ -194,7 +197,12 @@ fun ExerciseDetailScreen(exerciseId: String) {
     if (confirmDelete) ConfirmDialog(
         "Delete \"${ex.name}\"?",
         "It will be removed from every routine. Past sessions keep their history.",
-        onConfirm = { confirmDelete = false; app.nav.pop(); app.repo.deleteExercise(ex.id); com.fitnesssupernova.anim.MotionStore.delete(ctx, ex.id) },
+        onConfirm = {
+            confirmDelete = false; app.nav.pop()
+            val inRoutines = d.routines.count { r -> r.items.any { it.exerciseId == ex.id } }
+            app.undoable("Deleted \"${ex.name}\"" + if (inRoutines > 0) " and removed it from $inRoutines routine${if (inRoutines == 1) "" else "s"}" else "") { app.repo.deleteExercise(ex.id) }
+            com.fitnesssupernova.anim.MotionStore.delete(ctx, ex.id)
+        },
         onDismiss = { confirmDelete = false },
     )
 }
@@ -212,7 +220,7 @@ fun ExerciseInfoScreen(route: Route.ExerciseInfo) {
     var cardio by rememberSaveable { mutableStateOf(existing?.type == ExType.CARDIO) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) importImage(ctx, uri)?.let { image = it } ?: toast(ctx, "Couldn't read that image")
+        if (uri != null) importImage(ctx, uri)?.let { image = it } ?: app.notify("Couldn't read that image", NoticeKind.ERROR)
     }
     val err = nameError(name, d.exercises.filter { it.id != route.exerciseId }.map { it.name })
     Screen(if (existing == null) "New exercise" else "Edit info", onBack = { app.nav.pop() }) {
@@ -240,9 +248,11 @@ fun ExerciseInfoScreen(route: Route.ExerciseInfo) {
             if (existing == null) {
                 val e = Exercise(id = newId(), name = name.trim(), desc = desc.trim(), image = image, type = type)
                 app.repo.upsertExercise(e)
+                app.notify("Created \"${e.name}\": now pick the muscles it works")
                 app.nav.replace(Route.ExerciseMuscles(e.id, afterCreate = true))
             } else {
                 app.repo.upsertExercise(existing.copy(name = name.trim(), desc = desc.trim(), image = image, type = type))
+                app.notify("Saved \"${name.trim()}\"")
                 app.nav.pop()
             }
         }
@@ -326,8 +336,13 @@ fun ExerciseMusclesScreen(route: Route.ExerciseMuscles) {
             PrimaryButton("Done with this muscle group", Modifier.fillMaxWidth(), color = p.accent2) { route.group = null; selected = null }
         }
         PrimaryButton("Save muscles", Modifier.fillMaxWidth()) {
-            app.repo.upsertExercise(ex.copy(strain = draft.filterValues { it > 0 }.toMap(), unilateral = unilateral))
+            val shares = draft.filterValues { it > 0 }.toMap()
+            app.repo.upsertExercise(ex.copy(strain = shares, unilateral = unilateral))
             haptic(true)
+            val top = shares.maxByOrNull { it.value }
+            if (top == null) app.notify("Saved without muscles: this exercise won't count toward any muscle", NoticeKind.WARN)
+            else app.notify("Saved ${shares.size} muscle${if (shares.size == 1) "" else "s"} · mostly ${MuscleCatalog.name(top.key)} (${top.value})" +
+                if (unilateral) " · one side at a time" else "")
             if (route.afterCreate) app.nav.replace(Route.ExerciseDetail(ex.id)) else app.nav.pop()
         }
     }
@@ -347,7 +362,7 @@ fun ExerciseImportScreen() {
         Dim("Paste exercise JSON (one object or an array). Muscles are referenced by catalog id.")
         SecondaryButton("Paste from clipboard", Modifier.fillMaxWidth()) {
             val c = readClipboard(ctx)
-            if (c.isNullOrBlank()) toast(ctx, "Clipboard is empty") else text = c
+            if (c.isNullOrBlank()) app.notify("The clipboard is empty: copy the AI's answer first", NoticeKind.WARN) else text = c
         }
         Field("Exercise JSON", text, { text = it; error = null }, singleLine = false, minLines = 6, error = error)
         PrimaryButton("Import", Modifier.fillMaxWidth(), enabled = text.isNotBlank()) {
@@ -359,7 +374,7 @@ fun ExerciseImportScreen() {
                     names += e.name
                 }
                 list.forEach { app.repo.upsertExercise(it) }
-                toast(ctx, "Imported ${list.size} exercise${if (list.size == 1) "" else "s"}")
+                app.notify("Imported ${list.size} exercise${if (list.size == 1) "" else "s"}")
                 app.nav.pop()
             } catch (e: Transfer.ImportError) { error = e.message } catch (e: Exception) { error = "Couldn't import: ${e.message}" }
         }

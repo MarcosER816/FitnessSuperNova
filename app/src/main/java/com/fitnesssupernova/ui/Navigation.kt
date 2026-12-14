@@ -143,6 +143,7 @@ class Navigator {
 
 class AppState(val repo: Repository) {
     val nav = Navigator()
+    val notices = Notices()
     var workout by mutableStateOf<Workout?>(null)
 }
 

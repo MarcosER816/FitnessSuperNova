@@ -31,6 +31,9 @@ import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.engine.fmtW
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.Tab
@@ -171,7 +174,13 @@ fun SummaryScreen(route: Route.Summary) {
                         Dim("${fmt1(Math.round((res.session.effSets[m] ?: 0.0) * 10) / 10.0)} sets", Modifier.width(56.dp))
                     }
                 }
-                PrimaryButton("Done", Modifier.fillMaxWidth()) { haptic(true); finish() }
+                PrimaryButton("Done", Modifier.fillMaxWidth()) {
+                    haptic(true)
+                    val sets = res.session.entries.sumOf { it.sets.size }
+                    val mins = ((res.session.end - res.session.start) / 60000).toInt()
+                    app.notify("Session saved: $sets sets in $mins min · ${res.session.load.size} muscles trained", if (res.alerts.any { it.severe }) NoticeKind.WARN else NoticeKind.SUCCESS)
+                    finish()
+                }
             }
         }
     }

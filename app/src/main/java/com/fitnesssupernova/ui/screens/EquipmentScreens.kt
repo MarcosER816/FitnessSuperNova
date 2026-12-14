@@ -26,6 +26,9 @@ import com.fitnesssupernova.data.Equipment
 import com.fitnesssupernova.data.Gear
 import com.fitnesssupernova.data.newId
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.components.CardBox
@@ -116,6 +119,7 @@ fun EquipmentEditScreen(route: Route.EquipmentEdit) {
                     )
                 }
             }
+            Gear.example(e)?.let { Text(it, color = p.accent2, fontWeight = FontWeight.Bold) }
             if (e.settings.isNotEmpty()) Chip("Reset to standard") { route.draft = e.copy(settings = emptyMap()) }
         }
         val users = d.exercises.filter { ex -> ex.movement?.gear?.values?.contains(e.id) == true }
@@ -124,14 +128,17 @@ fun EquipmentEditScreen(route: Route.EquipmentEdit) {
             Dim(users.joinToString(", ") { it.name })
         } else Dim("Pick it in an exercise's movement editor, under Equipment.")
         PrimaryButton(if (isNew) "Add" else "Save", Modifier.fillMaxWidth(), enabled = e.name.isNotBlank()) {
-            app.repo.upsertEquipment(e.copy(name = e.name.trim())); app.nav.pop()
+            app.repo.upsertEquipment(e.copy(name = e.name.trim()))
+            app.notify((if (isNew) "Added" else "Saved") + " \"${e.name.trim()}\"" + Gear.example(e)?.let { " · $it" }.orEmpty() +
+                if (users.isNotEmpty()) " · ${users.size} movement${if (users.size == 1) "" else "s"} updated" else "")
+            app.nav.pop()
         }
         if (!isNew) SecondaryButton("Delete", Modifier.fillMaxWidth(), color = p.danger) { confirmDelete = true }
     }
     if (confirmDelete) ConfirmDialog(
         "Delete \"${e.name}\"?",
         "Exercises that use it go back to generic equipment.",
-        onConfirm = { confirmDelete = false; app.repo.deleteEquipment(e.id); app.nav.pop() },
+        onConfirm = { confirmDelete = false; app.undoable("Deleted \"${e.name}\"") { app.repo.deleteEquipment(e.id) }; app.nav.pop() },
         onDismiss = { confirmDelete = false },
     )
 }

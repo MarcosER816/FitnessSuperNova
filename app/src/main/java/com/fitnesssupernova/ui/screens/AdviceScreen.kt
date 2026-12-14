@@ -21,6 +21,9 @@ import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.engine.fmtW
 import com.fitnesssupernova.ui.AppState
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.Workout
@@ -86,6 +89,8 @@ fun AdviceScreen(route: Route.Advice) {
                     haptic(true)
                     val nr = Advice.apply(r, advice)
                     if (anyChange) app.repo.upsertRoutine(nr)
+                    val n = advice.count { it.changed }
+                    app.notify(if (anyChange) "Applied advice to $n exercise${if (n == 1) "" else "s"}: good luck!" else "Plan unchanged: good luck!")
                     startWorkout(app, nr)
                 }
             }
@@ -93,7 +98,10 @@ fun AdviceScreen(route: Route.Advice) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Ignore", Modifier.weight(1f)) { app.nav.pop() }
                 PrimaryButton("Apply to routine", Modifier.weight(1f), enabled = anyChange) {
-                    haptic(true); app.repo.upsertRoutine(Advice.apply(r, advice)); app.nav.pop()
+                    haptic(true)
+                    val n = advice.count { it.changed }
+                    app.undoable("Updated $n exercise${if (n == 1) "" else "s"} in \"${r.title}\"", NoticeKind.SUCCESS) { app.repo.upsertRoutine(Advice.apply(r, advice)) }
+                    app.nav.pop()
                 }
             }
         }

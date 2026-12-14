@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import com.fitnesssupernova.anim.Presets
 import com.fitnesssupernova.anim.Props
 import com.fitnesssupernova.anim.Skeleton
 import com.fitnesssupernova.data.Gear
+import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.data.Movement
 import com.fitnesssupernova.data.Transfer
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,9 @@ import com.fitnesssupernova.data.SUPPORT_HANG
 import com.fitnesssupernova.data.SUPPORT_SEAT
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.components.CardBox
@@ -111,7 +116,10 @@ fun MovementScreen(route: Route.ExerciseMovement) {
             Chip(if (route.playing) "■ Stop" else "▶ Play", selected = route.playing, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
                 route.playing = !route.playing
             }
-            Dim(if (route.playing) "Playing the loop · working muscles bulge" else "Editing pose ${sel + 1} of ${route.keys.size}",
+            if (route.playing && loop == null) androidx.compose.material3.CircularProgressIndicator(
+                Modifier.align(Alignment.Center).size(36.dp), color = p.accent2, strokeWidth = 3.dp,
+            )
+            Dim(if (route.playing && loop == null) "Building the animation…" else if (route.playing) "Playing the loop · working muscles bulge" else "Editing pose ${sel + 1} of ${route.keys.size}",
                 Modifier.align(Alignment.BottomCenter).padding(10.dp))
         }
 
@@ -258,7 +266,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
             if (route.showPrompt) Text(prompt, color = p.textDim, style = MaterialTheme.typography.bodySmall)
             SecondaryButton("Paste from clipboard", Modifier.fillMaxWidth()) {
                 val c = readClipboard(ctx)
-                if (c.isNullOrBlank()) toast(ctx, "Clipboard is empty") else { route.aiText = c; route.aiError = null }
+                if (c.isNullOrBlank()) app.notify("The clipboard is empty: copy the AI's answer first", NoticeKind.WARN) else { route.aiText = c; route.aiError = null }
             }
             Field("Movement JSON from the AI", route.aiText, { route.aiText = it; route.aiError = null }, singleLine = false, minLines = 4, error = route.aiError)
             PrimaryButton("Load into the editor", Modifier.fillMaxWidth(), enabled = route.aiText.isNotBlank()) {
@@ -267,7 +275,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
                     load(route, c.movement.copy(gear = route.meta.gear))
                     route.sel = 0; route.playing = true
                     route.aiNotes = c.notes
-                    toast(ctx, "Loaded ${c.movement.keys.size} poses: check it, then save")
+                    app.notify("Loaded ${c.movement.keys.size} poses: check it, then save", NoticeKind.INFO)
                 } catch (e: IllegalArgumentException) { route.aiError = e.message }
             }
             if (route.aiNotes.isNotEmpty()) Dim("Fixed while loading: " + route.aiNotes.take(8).joinToString("; ") + if (route.aiNotes.size > 8) "; …" else "")
@@ -275,13 +283,17 @@ fun MovementScreen(route: Route.ExerciseMovement) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ex.movement != null) SecondaryButton("No movement", Modifier.weight(1f)) {
-                app.repo.upsertExercise(ex.copy(movement = null)); MotionStore.delete(ctx, ex.id); app.nav.pop()
+                app.undoable("Movement removed from ${ex.name}") { app.repo.upsertExercise(ex.copy(movement = null)) }
+                MotionStore.delete(ctx, ex.id); app.nav.pop()
             }
             PrimaryButton("Save movement", Modifier.weight(1f)) {
                 val saved = ex.copy(movement = movement())
+                val changed = saved.movement != ex.movement
                 app.repo.upsertExercise(saved)
                 // bake once now; from here on the app only plays the stored frames
-                Thread { MotionStore.get(ctx, saved) }.start()
+                val rig = d.rig(saved)
+                Thread { MotionStore.get(ctx, saved, rig) }.start()
+                app.notify(if (changed) "Movement saved: ${route.keys.size} poses, ${fmt1(saved.movement!!.loopSeconds.toDouble())} s per rep" else "No changes to save", if (changed) NoticeKind.SUCCESS else NoticeKind.INFO)
                 app.nav.pop()
             }
         }

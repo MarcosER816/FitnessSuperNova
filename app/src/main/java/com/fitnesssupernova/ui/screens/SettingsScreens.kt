@@ -53,6 +53,9 @@ import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.gl.BodyRenderer
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.components.CardBox
@@ -106,8 +109,8 @@ fun SettingsHome() {
             Text("Dominant hand", color = p.text, style = MaterialTheme.typography.titleMedium)
             Dim("Unilateral exercises start with the non-dominant side.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Right", selected = prefs.dominantRight) { app.repo.setPrefs(prefs.copy(dominantRight = true)) }
-                Chip("Left", selected = !prefs.dominantRight) { app.repo.setPrefs(prefs.copy(dominantRight = false)) }
+                Chip("Right", selected = prefs.dominantRight) { app.repo.setPrefs(prefs.copy(dominantRight = true)); app.notify("Right-handed: one-sided sets start with the left side", NoticeKind.INFO) }
+                Chip("Left", selected = !prefs.dominantRight) { app.repo.setPrefs(prefs.copy(dominantRight = false)); app.notify("Left-handed: one-sided sets start with the right side", NoticeKind.INFO) }
             }
         }
         CardBox(Modifier.fillMaxWidth().entrance(1)) {
@@ -115,7 +118,7 @@ fun SettingsHome() {
             Dim("Used by the ▲▼ steppers and to round load advice.")
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0.5, 1.0, 2.0, 2.5, 5.0, 10.0).forEach { s ->
-                    Chip("${fmt1(s)} kg", selected = prefs.weightStep == s) { app.repo.setPrefs(prefs.copy(weightStep = s)) }
+                    Chip("${fmt1(s)} kg", selected = prefs.weightStep == s) { app.repo.setPrefs(prefs.copy(weightStep = s)); app.notify("Weights now change by ${fmt1(s)} kg", NoticeKind.INFO) }
                 }
             }
         }
@@ -125,7 +128,7 @@ fun SettingsHome() {
                     Text("Rest timer", color = p.text, style = MaterialTheme.typography.titleMedium)
                     Dim("Recommended rest between sets, exercises and sides.")
                 }
-                Switch(prefs.restTimer, { haptic(false); app.repo.setPrefs(prefs.copy(restTimer = it)) },
+                Switch(prefs.restTimer, { haptic(false); app.repo.setPrefs(prefs.copy(restTimer = it)); app.notify(if (it) "Rest timer on: a countdown after each set" else "Rest timer off: the next set starts right away", NoticeKind.INFO) },
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
             }
         }
@@ -135,7 +138,7 @@ fun SettingsHome() {
                     Text("Strain from movements", color = p.text, style = MaterialTheme.typography.titleMedium)
                     Dim("Exercises with a 3D movement work out each muscle's strain from the weight, how far it moves and which muscles shorten or lengthen. Off: reps × weight × the exercise's shares.")
                 }
-                Switch(prefs.movementStrain, { haptic(false); app.repo.setPrefs(prefs.copy(movementStrain = it)) },
+                Switch(prefs.movementStrain, { haptic(false); app.repo.setPrefs(prefs.copy(movementStrain = it)); app.notify(if (it) "Strain now comes from each exercise's movement" else "Strain now uses reps × weight × the exercise's shares", NoticeKind.INFO) },
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
             }
         }
@@ -170,11 +173,18 @@ fun SettingsHome() {
                 val w = weight.replace(',', '.').toDoubleOrNull()
                 val h = height.replace(',', '.').toDoubleOrNull()
                 if (w == null || w !in 20.0..400.0 || h == null || h !in 80.0..260.0) {
-                    toast(ctx, "Enter a weight (20–400 kg) and height (80–260 cm)"); return@PrimaryButton
+                    app.notify("Enter a weight (20–400 kg) and height (80–260 cm)", NoticeKind.WARN); return@PrimaryButton
                 }
                 val today = startOfDay(System.currentTimeMillis())
+                val prev = d.stats.filter { startOfDay(it.date) != today }.maxByOrNull { it.date }
                 app.repo.update { dd -> dd.copy(stats = dd.stats.filter { startOfDay(it.date) != today } + Stat(System.currentTimeMillis(), w, h)) }
-                haptic(true); toast(ctx, "Saved")
+                haptic(true)
+                val change = prev?.let { pv ->
+                    val dw = w - pv.weight
+                    if (kotlin.math.abs(dw) < .05) " · same weight as on ${com.fitnesssupernova.util.fmtDate(pv.date)}"
+                    else " · ${if (dw > 0) "+" else "−"}${fmt1(kotlin.math.abs(dw))} kg since ${com.fitnesssupernova.util.fmtDate(pv.date)}"
+                } ?: ""
+                app.notify("Saved: ${fmt1(w)} kg, ${fmt1(h)} cm$change")
             }
         }
         SectionTitle("Weight over time (kg)")
@@ -186,11 +196,11 @@ fun SettingsHome() {
 
     editing?.let { slot ->
         ColorDialog(slot.label, slot.get(prefs.colors), onDismiss = { editing = null }) { v ->
-            app.repo.setPrefs(prefs.copy(colors = slot.set(prefs.colors, v))); editing = null
+            app.undoable("${slot.label.substringBefore(" ·")} colour changed", NoticeKind.SUCCESS) { app.repo.setPrefs(prefs.copy(colors = slot.set(prefs.colors, v))) }; editing = null
         }
     }
     if (confirmReset) ConfirmDialog("Restore default colors?", "All 9 colours go back to their defaults.", confirm = "Restore", danger = false,
-        onConfirm = { app.repo.setPrefs(prefs.copy(colors = AppColors())); confirmReset = false }, onDismiss = { confirmReset = false })
+        onConfirm = { app.undoable("Default colours restored", NoticeKind.SUCCESS) { app.repo.setPrefs(prefs.copy(colors = AppColors())) }; confirmReset = false }, onDismiss = { confirmReset = false })
 }
 
 private fun startOfDay(t: Long): Long = Calendar.getInstance().apply {
@@ -279,10 +289,13 @@ fun InjuriesScreen() {
     }
     fun cycle(id: String) {
         haptic(true)
-        app.repo.update { dd ->
-            val next = dd.injury(id).next()
-            dd.copy(injuries = if (next == Severity.OK) dd.injuries - id else dd.injuries + (id to next))
-        }
+        val next = d.injury(id).next()
+        app.repo.update { dd -> dd.copy(injuries = if (next == Severity.OK) dd.injuries - id else dd.injuries + (id to next)) }
+        val name = MuscleCatalog.name(id)
+        app.notify(
+            if (next == Severity.OK) "$name: healed" else "$name: ${next.label.lowercase()} injury · loads capped at ${(next.factor * 100).toInt()} %",
+            if (next == Severity.OK) NoticeKind.SUCCESS else NoticeKind.WARN,
+        )
     }
     Screen("Injuries", onBack = { app.nav.pop() }) {
         Dim("Tap a muscle to cycle OK → mild → moderate → severe → OK. Injured muscles turn purple everywhere in the app.")
@@ -310,7 +323,7 @@ fun InjuriesScreen() {
             }
         }
         if (injured.isNotEmpty()) SecondaryButton("Clear all injuries", Modifier.fillMaxWidth()) {
-            app.repo.update { it.copy(injuries = emptyMap()) }
+            app.undoable("Cleared ${injured.size} injur${if (injured.size == 1) "y" else "ies"}") { app.repo.update { it.copy(injuries = emptyMap()) } }
         }
         SectionTitle("How injuries are used")
         CardBox(Modifier.fillMaxWidth()) {

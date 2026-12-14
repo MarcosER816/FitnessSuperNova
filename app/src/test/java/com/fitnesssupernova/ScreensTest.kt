@@ -113,6 +113,9 @@ class ScreensTest {
         state.repo.upsertEquipment(com.fitnesssupernova.data.Equipment("eq_gym", "Gym cable (2:1)", "cable", mapOf("ratio" to 2.0, "high" to 2.4)))
         nav.push(Route.EquipmentList()); shot("11b_equipment"); nav.pop()
         nav.push(Route.EquipmentEdit("eq_gym", "cable")); shot("11c_equipment_edit"); nav.pop()
+        nav.push(Route.EquipmentList())
+        com.fitnesssupernova.ui.run { state.undoable("Deleted \"Home rack bar\"") { state.repo.deleteEquipment("eq_home") } }
+        shot("11d_undo_message"); nav.pop()
 
         nav.switchTab(Tab.START); shot("12_start")
         nav.push(Route.RoutineEdit("seed_r_legs")); shot("13_routine_edit"); nav.pop()

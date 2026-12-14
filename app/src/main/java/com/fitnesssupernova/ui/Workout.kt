@@ -39,6 +39,13 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
     val results = mutableStateMapOf<Int, Entry>()
     private val extra = mutableStateMapOf<Int, Int>()
 
+    /** what the last set meant (plan, last time, best), shown during the rest after it */
+    var feedback by mutableStateOf<com.fitnesssupernova.engine.SetFeedback?>(null)
+        private set
+    /** the set the last "Set done" finished, while it can still be taken back */
+    private var undoTo by mutableStateOf<Phase.Lift?>(null)
+    val canUndo: Boolean get() = undoTo != null
+
     // lift steppers
     var reps by mutableIntStateOf(10)
     var weight by mutableDoubleStateOf(0.0)
@@ -77,6 +84,7 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
     }
 
     private fun enterSet(set: Int, side: String?) {
+        undoTo = null
         val plan = item.sets.getOrNull(set) ?: item.sets.lastOrNull()
         // second side of the same set keeps what was used on the first side
         if (!(side != null && side == secondSide)) {
@@ -100,7 +108,10 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
     fun setDone() {
         val p = phase as? Phase.Lift ?: return
         val ex = exercise()
+        val plan = item.sets.getOrNull(p.set)
+        feedback = com.fitnesssupernova.engine.SetCheck.of(dataAtStart, ex, p.set, p.side, reps, weight, plan)
         record(index) { it.copy(sets = it.sets + DoneSet(reps, weight, p.side)) }
+        undoTo = p
         if (p.side != null && p.side == firstSide) {
             val rec = RestAdvice.recommend(dataAtStart, ex, reps, switchingSides = true)
             rest(rec.seconds, rec.reason, "Next: ${sideName(secondSide)}, set ${p.set + 1}") { enterSet(p.set, secondSide) }
@@ -112,7 +123,18 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
         } else phase = Phase.AskMore
     }
 
+    /** takes back the last logged set and returns to it, with its reps and weight */
+    fun undoLastSet() {
+        val p = undoTo ?: return
+        val last = results[index]?.sets?.lastOrNull()
+        record(index) { it.copy(sets = it.sets.dropLast(1)) }
+        if (last != null) { reps = last.reps; weight = last.weight }
+        undoTo = null; feedback = null
+        phase = p
+    }
+
     fun addSet() {
+        undoTo = null
         extra[index] = (extra[index] ?: 0) + 1
         val ex = exercise()
         val set = totalSets() - 1
@@ -121,6 +143,7 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
     }
 
     fun nextExercise() {
+        undoTo = null
         if (index + 1 >= items.size) { phase = Phase.Finished; return }
         val next = exercise(index + 1)
         val ex = exercise()

@@ -124,6 +124,14 @@ object Gear {
         return r
     }
 
+    /** what the piece does to the logged weight, e.g. "40 kg logged = 20 kg moved"; null when nothing changes */
+    fun example(e: Equipment): String? {
+        val r = rig(Movement(props = kind(e.kind)?.props?.take(1) ?: return null, gear = kind(e.kind)!!.props.take(1).associateWith { e.id }), listOf(e))
+        val w = if (e.kind == "barbell") 60.0 else 20.0
+        val l = r.load(w)
+        return if (kotlin.math.abs(l - w) < 1e-9) null else "${fmt(w)} kg logged = ${fmt(l)} kg moved"
+    }
+
     /** short description of a piece's settings, e.g. "20 kg bar, not logged · 2.2 m" */
     fun summary(e: Equipment): String {
         val k = kind(e.kind) ?: return e.kind

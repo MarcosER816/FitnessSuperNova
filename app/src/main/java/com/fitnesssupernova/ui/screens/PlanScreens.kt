@@ -28,6 +28,9 @@ import com.fitnesssupernova.engine.Planner
 import com.fitnesssupernova.engine.RoutineVerdict
 import com.fitnesssupernova.engine.Verdict
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.components.BarChart
 import com.fitnesssupernova.ui.components.CardBox
@@ -107,7 +110,11 @@ fun WeeklyPlanScreen() {
     var confirmClear by remember { mutableStateOf(false) }
     val plan = d.weekPlan
     val today = Planner.todayIndex()
-    fun set(day: Int, v: String?) = app.repo.update { it.copy(weekPlan = it.weekPlan.toMutableList().also { l -> l[day] = v }) }
+    fun set(day: Int, v: String?) {
+        app.repo.update { it.copy(weekPlan = it.weekPlan.toMutableList().also { l -> l[day] = v }) }
+        val what = when (v) { null -> "nothing planned"; com.fitnesssupernova.data.PLAN_REST -> "rest day"; else -> d.routine(v)?.title ?: "routine" }
+        app.notify("${Planner.weekdays[day]}: $what", NoticeKind.INFO)
+    }
     Screen("Weekly routine", onBack = { app.nav.pop() }) {
         Planner.weekdays.forEachIndexed { day, name ->
             var menu by remember { mutableStateOf(false) }
@@ -138,7 +145,11 @@ fun WeeklyPlanScreen() {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Fill empty days", Modifier.weight(1f), enabled = plan.any { it == null } && d.routines.isNotEmpty()) {
-                haptic(true); app.repo.update { it.copy(weekPlan = Planner.fillEmpty(it, it.weekPlan)) }
+                haptic(true)
+                val empty = plan.count { it == null }
+                app.undoable("Filled $empty empty day${if (empty == 1) "" else "s"} around your recovery", NoticeKind.SUCCESS) {
+                    app.repo.update { it.copy(weekPlan = Planner.fillEmpty(it, it.weekPlan)) }
+                }
             }
             SecondaryButton("Clear", Modifier.weight(1f)) { confirmClear = true }
         }
@@ -166,7 +177,7 @@ fun WeeklyPlanScreen() {
         }
     }
     if (confirmClear) ConfirmDialog("Clear the weekly plan?", "All 7 days become empty.", confirm = "Clear",
-        onConfirm = { confirmClear = false; app.repo.update { it.copy(weekPlan = List(7) { null }) } }, onDismiss = { confirmClear = false })
+        onConfirm = { confirmClear = false; app.undoable("Weekly plan cleared") { app.repo.update { it.copy(weekPlan = List(7) { null }) } } }, onDismiss = { confirmClear = false })
 }
 
 @Composable

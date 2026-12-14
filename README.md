@@ -132,3 +132,17 @@ bar and pulley positions, sizes) and the conversion from the logged weight to th
 strain models use. Baked files and strain profiles are keyed by the rig, so changing a setting re-bakes only the
 movements that use it. Deleting a piece sends its movements back to generic equipment; ready-made movements keep
 their chosen equipment when they are refreshed.
+
+## Feedback
+
+- **Messages** (`ui/Feedback.kt`): every save, delete and setting change answers with a short message near the
+  bottom of the screen, coloured by kind (done, info, warning, error, deleted, new best) with a haptic tick.
+  Deletions and bulk changes (exercises, routines, equipment, weekly plan, injuries, colours, applied advice or
+  muscle shares) offer **Undo** for a few seconds; it restores what the user edits by hand and keeps logged history.
+- **During a workout** (`engine/SetFeedback.kt`): each lift shows the same set from last time; after "Set done" the
+  rest screen tells how the set compares with the plan and with last time, celebrates a new best (estimated
+  1-rep max, heaviest weight, or most bodyweight reps) and offers **Undo set** for a set logged by mistake.
+  With the rest timer off, the same feedback comes as a message.
+- **Saves explain themselves:** stats show the change since the last weigh-in, muscle shares name the main muscle,
+  equipment shows what it does to the logged weight ("40 kg logged = 20 kg moved"), and the movement editor shows a
+  spinner while it builds the animation.

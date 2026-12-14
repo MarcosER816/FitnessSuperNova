@@ -29,6 +29,9 @@ import com.fitnesssupernova.engine.Engine
 import com.fitnesssupernova.engine.MovementStrain
 import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.components.CardBox
 import com.fitnesssupernova.ui.components.Chip
@@ -94,7 +97,7 @@ fun StrainFromMovementCard(ex: Exercise) {
         Dim("Work against the weight goes to the muscles that shorten while it rises and, at half weight, to those that lengthen while it comes down, by how much they move and how big they are. In brackets: this exercise's own shares." +
             if (d.prefs.movementStrain) " Logged sets count the movement's work, shared between this exercise's own muscles in these proportions; use the button to count all of them." else "")
         if (shares != ex.strain) SecondaryButton("Use these as the exercise's muscle shares", Modifier.fillMaxWidth()) {
-            app.repo.upsertExercise(ex.copy(strain = shares))
+            app.undoable("${ex.name} now uses the movement's ${shares.size} muscle shares", NoticeKind.SUCCESS) { app.repo.upsertExercise(ex.copy(strain = shares)) }
         }
     }
 }

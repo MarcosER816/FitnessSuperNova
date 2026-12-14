@@ -53,6 +53,9 @@ import com.fitnesssupernova.engine.Engine
 import com.fitnesssupernova.engine.Planner
 import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.ui.NoticeKind
+import com.fitnesssupernova.ui.notify
+import com.fitnesssupernova.ui.undoable
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.components.CardBox
@@ -106,7 +109,7 @@ fun StartHome() {
     }
     deleting?.let { r ->
         ConfirmDialog("Delete \"${r.title}\"?", "The routine is removed from your weekly plan too. Session history is kept.",
-            onConfirm = { app.repo.deleteRoutine(r.id); deleting = null }, onDismiss = { deleting = null })
+            onConfirm = { app.undoable("Deleted \"${r.title}\"") { app.repo.deleteRoutine(r.id) }; deleting = null }, onDismiss = { deleting = null })
     }
 }
 
@@ -155,7 +158,7 @@ fun RoutineInfoScreen(route: Route.RoutineInfo) {
     var image by rememberSaveable { mutableStateOf(existing?.image) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) importImage(ctx, uri)?.let { image = it } ?: toast(ctx, "Couldn't read that image")
+        if (uri != null) importImage(ctx, uri)?.let { image = it } ?: app.notify("Couldn't read that image", NoticeKind.ERROR)
     }
     val err = nameError(title, d.routines.filter { it.id != route.routineId }.map { it.title })
     Screen(if (existing == null) "New routine" else "Change appearance", onBack = { app.nav.pop() }) {
@@ -175,9 +178,11 @@ fun RoutineInfoScreen(route: Route.RoutineInfo) {
             if (existing == null) {
                 val r = Routine(id = newId(), title = title.trim(), desc = desc.trim(), image = image)
                 app.repo.upsertRoutine(r)
+                app.notify("Created \"${r.title}\"" + if (route.thenEditItems) ": now add its exercises" else "")
                 if (route.thenEditItems) app.nav.replace(Route.RoutineEdit(r.id)) else app.nav.pop()
             } else {
                 app.repo.upsertRoutine(existing.copy(title = title.trim(), desc = desc.trim(), image = image))
+                app.notify("Saved \"${title.trim()}\"")
                 app.nav.pop()
             }
         }
@@ -210,7 +215,11 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
     }
     val items = route.items
     val step = d.prefs.weightStep
-    fun save() = app.repo.upsertRoutine(r.copy(items = items.toList()))
+    fun save() {
+        app.repo.upsertRoutine(r.copy(items = items.toList()))
+        val sets = items.sumOf { it2 -> if (d.exercise(it2.exerciseId)?.type == ExType.CARDIO) 0 else it2.sets.size }
+        app.notify("Saved \"${r.title}\": ${items.size} exercise${if (items.size == 1) "" else "s"}" + if (sets > 0) ", $sets sets" else "")
+    }
     Screen(r.title, onBack = { app.nav.pop() }) {
         Dim("Lifts: 1–5 sets of reps × weight (0 kg = bodyweight). Cardio: minutes and mean intensity (1–10) or km/h.")
         items.forEachIndexed { idx, item ->
@@ -220,7 +229,10 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
                     Text("${idx + 1}. ${ex.name}", color = p.text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     IconBtn(Icons.Filled.KeyboardArrowUp, "Move up", idx > 0) { items.add(idx - 1, items.removeAt(idx)) }
                     IconBtn(Icons.Filled.KeyboardArrowDown, "Move down", idx < items.lastIndex) { items.add(idx + 1, items.removeAt(idx)) }
-                    IconBtn(Icons.Filled.Close, "Remove", true) { items.removeAt(idx); haptic(true) }
+                    IconBtn(Icons.Filled.Close, "Remove", true) {
+                        val removed = items.removeAt(idx)
+                        app.notices.show("Removed ${ex.name}", NoticeKind.DELETED, "Undo") { items.add(idx.coerceAtMost(items.size), removed) }
+                    }
                 }
                 if (ex.type == ExType.CARDIO) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -264,7 +276,7 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
             }
         }
         SecondaryButton("+ Add exercise", Modifier.fillMaxWidth(), color = p.accent2) {
-            app.nav.push(Route.ExercisePicker("Add to ${r.title}") { ex -> items.add(defaultItem(app.repo.value, ex)) })
+            app.nav.push(Route.ExercisePicker("Add to ${r.title}") { ex -> items.add(defaultItem(app.repo.value, ex)); app.notify("Added ${ex.name}", NoticeKind.INFO) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton("Save", Modifier.weight(1f)) { save(); haptic(true); app.nav.pop() }
@@ -297,7 +309,7 @@ fun RoutineImportScreen() {
         Dim("Paste routine JSON. Exercises are referenced by name and must exist already.")
         SecondaryButton("Paste from clipboard", Modifier.fillMaxWidth()) {
             val c = readClipboard(ctx)
-            if (c.isNullOrBlank()) toast(ctx, "Clipboard is empty") else text = c
+            if (c.isNullOrBlank()) app.notify("The clipboard is empty: copy the AI's answer first", NoticeKind.WARN) else text = c
         }
         Field("Routine JSON", text, { text = it; error = null }, singleLine = false, minLines = 6, error = error)
         PrimaryButton("Import", Modifier.fillMaxWidth(), enabled = text.isNotBlank()) {
@@ -305,7 +317,7 @@ fun RoutineImportScreen() {
                 val r = Transfer.parseRoutine(d, text)
                 nameError(r.title, d.routines.map { it.title })?.let { throw Transfer.ImportError("\"${r.title}\": $it") }
                 app.repo.upsertRoutine(r)
-                toast(ctx, "Imported \"${r.title}\"")
+                app.notify("Imported \"${r.title}\"")
                 app.nav.pop()
             } catch (e: Transfer.ImportError) { error = e.message } catch (e: Exception) { error = "Couldn't import: ${e.message}" }
         }

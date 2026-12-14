@@ -42,6 +42,8 @@ import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.engine.fmtW
 import com.fitnesssupernova.ui.AppState
 import com.fitnesssupernova.ui.LocalApp
+import com.fitnesssupernova.engine.Engine
+import com.fitnesssupernova.ui.NoticeKind
 import com.fitnesssupernova.ui.LocalPalette
 import com.fitnesssupernova.ui.Phase
 import com.fitnesssupernova.ui.Route
@@ -85,6 +87,12 @@ fun PlayScreen() {
         return
     }
     val ex = w.exercise()
+    // a new best gets a moment of its own; without rest timer the set's feedback goes by as a message
+    LaunchedEffect(w.feedback) {
+        val f = w.feedback ?: return@LaunchedEffect
+        if (f.record != null) app.notices.show(f.record, NoticeKind.RECORD)
+        else if (!w.restEnabled) app.notices.show(f.title + (f.lines.firstOrNull()?.let { " · $it" } ?: ""), if (f.good) NoticeKind.SUCCESS else NoticeKind.INFO)
+    }
     Screen(
         "Exercise ${w.index + 1} of ${w.items.size}",
         actions = { Chip("End", color = p.danger, selected = true, onClick = { confirmEnd = true }) },
@@ -148,6 +156,10 @@ private fun LiftRunner(w: Workout, phase: Phase.Lift) {
         if (phase.side != null) Chip(w.sideName(phase.side), selected = true, color = p.accent2)
     }
     if (plan != null) Dim("Plan: ${plan.reps} × ${fmtW(plan.weight)}" + if (phase.side != null) " · each side, non-dominant first" else "")
+    val d = appData()
+    val ex = w.exercise()
+    val last = remember(ex.id, phase) { Engine.lastEntry(d, ex.id, w.start)?.second?.sets?.filter { it.side == phase.side }?.getOrNull(phase.set) }
+    if (last != null) Dim("Last time: ${last.reps} × ${fmtW(last.weight)}", color = p.accent2)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Stepper("Reps", "${w.reps}", { w.reps = (w.reps + 1).coerceAtMost(200) }, { w.reps = (w.reps - 1).coerceAtLeast(0) }, Modifier.weight(1f), big = true)
         Stepper("Weight (kg)", if (w.weight <= 0) "BW" else fmt1(w.weight), { w.weight += step },
@@ -159,6 +171,7 @@ private fun LiftRunner(w: Workout, phase: Phase.Lift) {
 @Composable
 private fun AskMore(w: Workout) {
     val p = LocalPalette.current
+    SetFeedbackCard(w)
     CardBox(Modifier.fillMaxWidth()) {
         Text("Add one more set?", color = p.text, style = MaterialTheme.typography.titleLarge)
         Dim("All ${w.totalSets()} planned sets of ${w.exercise().name} are done.")
@@ -180,6 +193,7 @@ private fun RestRunner(w: Workout, phase: Phase.Rest) {
         haptic(true)
         w.skipRest()
     }
+    SetFeedbackCard(w)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Rest", color = p.textDim, style = MaterialTheme.typography.titleMedium)
         Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
@@ -234,4 +248,20 @@ private fun CardioRunner(w: Workout) {
     }
     Spacer(Modifier.height(4.dp))
     PrimaryButton("Done", Modifier.fillMaxWidth(), color = p.ok) { haptic(true); w.cardioDone() }
+}
+
+/** How the set that was just logged went, with a way to take it back if it was logged by mistake. */
+@Composable
+private fun SetFeedbackCard(w: Workout) {
+    val p = LocalPalette.current
+    val f = w.feedback ?: return
+    val color = when { f.record != null -> p.warn; f.good -> p.ok; else -> p.accent2 }
+    CardBox(Modifier.fillMaxWidth(), border = color.copy(alpha = .6f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text((if (f.record != null) "🏆 " else if (f.good) "✓ " else "") + f.title, color = p.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (w.canUndo) Chip("Undo set", color = p.danger, onClick = { w.undoLastSet() })
+        }
+        f.record?.let { Text(it, color = p.warn, style = MaterialTheme.typography.bodyMedium) }
+        f.lines.forEach { Dim(it) }
+    }
 }

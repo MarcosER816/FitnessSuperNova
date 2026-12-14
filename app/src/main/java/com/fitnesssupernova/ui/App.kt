@@ -91,6 +91,7 @@ fun App(state: AppState) {
                     ) { route ->
                         holder.SaveableStateProvider(route.key) { RouteContent(route) }
                     }
+                    NoticeHost(state.notices, Modifier.align(Alignment.BottomCenter).then(if (current.fullScreen) Modifier.navigationBarsPadding() else Modifier))
                 }
                 AnimatedVisibility(
                     visible = !current.fullScreen,
