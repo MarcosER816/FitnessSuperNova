@@ -1,12 +1,11 @@
 package com.fitnesssupernova
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.fitnesssupernova.data.AppData
 import com.fitnesssupernova.data.DoneSet
@@ -42,13 +41,17 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h1300dp-xhdpi")
 class ScreensTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val outDir = System.getenv("SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
 
     private fun shot(name: String) {
         rule.waitForIdle()
         val dir = outDir ?: return
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        // draw the window in software (captureToImage waits for a hardware frame that never comes here)
+        val bmp = rule.runOnIdle {
+            val v = rule.activity.window.decorView
+            Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
+        }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
