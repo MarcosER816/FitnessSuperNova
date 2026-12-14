@@ -170,7 +170,7 @@ object Engine {
             val l = HashMap<String, Double>(); val r = HashMap<String, Double>()
             var used = false
             for (set in e.sets) {
-                val rep = prof.perRep(set.weight, bodyMass, ex.unilateral)
+                val rep = prof.perRepFor(ex.strain, set.weight, bodyMass, ex.unilateral)
                 val simple = set.reps * (if (set.weight <= 0) BODYWEIGHT_SHARE * bodyMass else set.weight)
                 // a movement that does (almost) no work, like a plank or a hold, keeps the simple model
                 val per = if (rep.values.sum() * set.reps >= .1 * simple) { used = true; rep.mapValues { it.value * set.reps } }

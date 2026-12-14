@@ -80,6 +80,20 @@ object MovementStrain {
             return out
         }
 
+        /**
+         * What a logged set counts, per rep: the movement's total work, shared between the muscles the exercise lists
+         * ([own] shares), in the proportions the movement gives them. Muscles the exercise doesn't list get nothing, so
+         * effective sets and learned ideals stay consistent; copying the full split into the shares widens the list.
+         */
+        fun perRepFor(own: Map<String, Int>, weight: Double, bodyMass: Double, unilateral: Boolean): Map<String, Double> {
+            val all = perRep(weight, bodyMass, unilateral)
+            val tot = all.values.sum()
+            val mine = all.filterKeys { (own[it] ?: 0) > 0 }
+            val mt = mine.values.sum()
+            if (mt < 1e-9) return own.filterValues { it > 0 }.mapValues { tot * it.value / 100.0 }
+            return mine.mapValues { it.value * tot / mt }
+        }
+
         /** the muscles' split of the work as whole-number shares (≥ 3 %), summing to 100 */
         fun shares(weight: Double, bodyMass: Double, unilateral: Boolean): Map<String, Int> {
             val r = perRep(weight, bodyMass, unilateral)

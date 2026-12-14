@@ -60,11 +60,19 @@ class MovementStrainTest {
 
     @Test fun engineUsesTheMovement() {
         val m = Presets.all.getValue("Biceps curl")
-        val ex = Exercise("x", "Curl", strain = mapOf("bic" to 100), movement = m)
+        val p = MovementStrain.profile(m)!!
+        val all = p.perRep(15.0, body, false)
+        // listing every muscle: the movement's own split
+        val full = Exercise("x", "Curl", strain = all.mapValues { 1 }, movement = m)
         val e = Entry("x", RoutineItem("x"), sets = listOf(DoneSet(10, 15.0), DoneSet(8, 15.0)))
-        val got = Engine.entryStrain(e, ex, body, fromMovement = true)
-        val want = MovementStrain.profile(m)!!.perRep(15.0, body, false).mapValues { it.value * 18 }
-        assertEquals(want.keys, got.keys)
-        want.forEach { (k, v) -> assertEquals(k, v, got.getValue(k), 1e-9) }
+        val got = Engine.entryStrain(e, full, body, fromMovement = true)
+        assertEquals(all.keys, got.keys)
+        all.forEach { (k, v) -> assertEquals(k, v * 18, got.getValue(k), 1e-9) }
+        // listing only biceps and brachialis: the same total work, shared between those two by the movement's proportions
+        val two = Exercise("x", "Curl", strain = mapOf("bic" to 70, "brach" to 30), movement = m)
+        val g2 = Engine.entryStrain(e, two, body, fromMovement = true)
+        assertEquals(setOf("bic", "brach"), g2.keys)
+        assertEquals(all.values.sum() * 18, g2.values.sum(), 1e-6)
+        assertEquals(all.getValue("bic") / all.getValue("brach"), g2.getValue("bic") / g2.getValue("brach"), 1e-9)
     }
 }

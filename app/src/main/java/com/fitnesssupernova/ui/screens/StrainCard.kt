@@ -89,7 +89,7 @@ fun StrainFromMovementCard(ex: Exercise) {
             }
         }
         Dim("Work against the weight goes to the muscles that shorten while it rises and, at half weight, to those that lengthen while it comes down, by how much they move and how big they are. In brackets: this exercise's own shares." +
-            if (d.prefs.movementStrain) " Logged sets use this split (Settings → Strain from movements)." else "")
+            if (d.prefs.movementStrain) " Logged sets count the movement's work, shared between this exercise's own muscles in these proportions; use the button to count all of them." else "")
         if (shares != ex.strain) SecondaryButton("Use these as the exercise's muscle shares", Modifier.fillMaxWidth()) {
             app.repo.upsertExercise(ex.copy(strain = shares))
         }

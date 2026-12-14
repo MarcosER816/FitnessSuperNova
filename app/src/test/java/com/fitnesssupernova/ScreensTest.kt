@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.fitnesssupernova.data.AppData
 import com.fitnesssupernova.data.DoneSet
 import com.fitnesssupernova.data.Entry
@@ -146,7 +147,7 @@ class ScreensTest {
         rule.waitForIdle()
         shot("23_heads_up")
         val before = state.repo.value.sessions.size
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Done").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(state.repo.value.sessions.last().routineTitle == "Pull day")
         assertTrue(before >= 1 && nav.tab == Tab.PROGRESS)
