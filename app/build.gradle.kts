@@ -46,8 +46,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1") {
-        // native graphics runtime is only needed for screenshots
-        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+        // The native graphics runtime draws the screenshots in ScreensTest. Pass -PnoNativeRuntime
+        // to build the tests without it where it can't be downloaded (ScreensTest then can't run).
+        if (project.hasProperty("noNativeRuntime")) exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
     }
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

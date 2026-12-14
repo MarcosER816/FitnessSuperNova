@@ -30,14 +30,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
  * Drives the whole UI on the JVM: composes every screen and runs workouts end to end through
- * play mode and the summary. Set SCREENSHOT_DIR (and add @GraphicsMode(NATIVE), which needs
- * Robolectric's nativeruntime-dist-compat) to also write PNGs.
+ * play mode and the summary. Set SCREENSHOT_DIR to also write a PNG of every screen.
+ * The 3D body is a stand-in here (no OpenGL on the JVM); see tools/preview_body.js for it.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h1300dp-xhdpi")
 class ScreensTest {
     @get:Rule val rule = createComposeRule()
