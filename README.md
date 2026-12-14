@@ -146,3 +146,16 @@ their chosen equipment when they are refreshed.
 - **Saves explain themselves:** stats show the change since the last weigh-in, muscle shares name the main muscle,
   equipment shows what it does to the logged weight ("40 kg logged = 20 kg moved"), and the movement editor shows a
   spinner while it builds the animation.
+
+## Following the animation during a workout
+
+While a lift is being done, the play screen shows the exercise's animation (`ui/screens/FollowAlong.kt`):
+
+- It loops as a demo until **Follow along**: a 3-2-1 countdown, then the body does the reps at the movement's
+  own tempo, with a big rep counter ("Rep 3 / 10"), what to do right now (▲ Lift, ▼ Lower, ■ Hold, with its
+  seconds) and a bar through the rep. Each rep ticks; on the last one it stops, buzzes and fills in the reps.
+  Pause hands the reps done so far to the set; ↺ starts again.
+- Lift or lower comes from the muscle-length model (`anim/RepCoach.kt`): a move is a lift when the exercise's main
+  muscles contract during it. The time is a `gl/MotionClock` shared by the renderer and the screen.
+- Exercises without a movement of their own show a matching ready-made one, picked by name (curl, squat, row...)
+  or else by their main muscle, marked "Example". Cardio shows its loop; the rest before a new exercise previews it.

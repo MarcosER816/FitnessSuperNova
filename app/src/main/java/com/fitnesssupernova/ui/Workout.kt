@@ -20,7 +20,8 @@ import com.fitnesssupernova.engine.RestAdvice
 sealed class Phase {
     data class Lift(val set: Int, val side: String?) : Phase()
     data object Cardio : Phase()
-    data class Rest(val total: Int, val reason: String, val label: String, val then: () -> Unit) : Phase()
+    /** [upNext]: index of the next exercise when the rest leads to a new one (its animation is previewed) */
+    data class Rest(val total: Int, val reason: String, val label: String, val then: () -> Unit, val upNext: Int? = null) : Phase()
     data object AskMore : Phase()
     data object Finished : Phase()
 }
@@ -94,8 +95,8 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
         phase = Phase.Lift(set, side)
     }
 
-    private fun rest(seconds: Int, reason: String, label: String, then: () -> Unit) {
-        if (!restEnabled) then() else phase = Phase.Rest(seconds, reason, label, then)
+    private fun rest(seconds: Int, reason: String, label: String, upNext: Int? = null, then: () -> Unit) {
+        if (!restEnabled) then() else phase = Phase.Rest(seconds, reason, label, then, upNext)
     }
 
     fun skipRest() { (phase as? Phase.Rest)?.then?.invoke() }
@@ -149,7 +150,7 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
         val ex = exercise()
         val rec = RestAdvice.recommend(dataAtStart, ex, reps, nextIsCardio = next.type == ExType.CARDIO)
         val target = index + 1
-        rest(rec.seconds, rec.reason, "Next: ${next.name}") { enterItem(target) }
+        rest(rec.seconds, rec.reason, "Next: ${next.name}", upNext = target) { enterItem(target) }
     }
 
     fun cardioDone() {

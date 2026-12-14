@@ -39,6 +39,8 @@ data class BodyProps(
     val motion: Baked? = null,
     /** move the camera to frame the movement (and its best side) when a new one arrives */
     val frameMotion: Boolean = true,
+    /** who keeps the movement's time (follow-along in a workout); null = it loops from when it appears */
+    val clock: MotionClock? = null,
 )
 
 /** Muscle positions for the camera, from the catalogue's fitted ellipsoids. */
@@ -200,7 +202,7 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val np = motion?.pieces?.size ?: 0
         if (propRows.size < np * 12) propRows = FloatArray(np * 12)
         if (skin) {
-            if (motion != null) motion.sample((SystemClock.uptimeMillis() - playStart) / 1000.0, boneRows, bulge, propRows)
+            if (motion != null) motion.sample(p.clock?.now() ?: ((SystemClock.uptimeMillis() - playStart) / 1000.0), boneRows, bulge, propRows)
             else { boneRows.fill(0f); for (b in 0 until Poser.NB) { boneRows[b * 12] = 1f; boneRows[b * 12 + 5] = 1f; boneRows[b * 12 + 10] = 1f }; bulge.fill(0f) }
             GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uB"), Poser.NB * 3, boneRows, 0)
             GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uMs"), NMS, bulge, 0)

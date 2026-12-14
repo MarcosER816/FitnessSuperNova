@@ -103,8 +103,19 @@ fun PlayScreen() {
             modifier = Modifier.fillMaxWidth().height(6.dp), color = p.accent, trackColor = p.surfaceHigh, strokeCap = StrokeCap.Round,
         )
         Text(ex.name, color = p.text, style = MaterialTheme.typography.headlineMedium)
-        if (ex.movement != null && (w.phase is Phase.Lift || w.phase is Phase.Cardio)) {
-            MovementView(ex, Modifier.fillMaxWidth().height(220.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
+        // the exercise's animation while doing it: follow-along with rep counting for lifts, a loop for cardio
+        when (val ph = w.phase) {
+            is Phase.Lift -> {
+                val plan = w.item.sets.getOrNull(ph.set) ?: w.item.sets.lastOrNull()
+                FollowAlong(ex, target = plan?.reps ?: w.reps, key = "${w.index}/${ph.set}/${ph.side}") { n -> w.reps = n }
+            }
+            is Phase.Cardio -> FollowAlong(ex, target = null, key = "cardio${w.index}", height = 220.dp)
+            is Phase.Rest -> ph.upNext?.let { i ->
+                val next = w.exercise(i)
+                Text("Up next: ${next.name}", color = p.textDim, style = MaterialTheme.typography.titleMedium)
+                FollowAlong(next, target = null, key = "next$i", height = 200.dp)
+            }
+            else -> {}
         }
         AnimatedContent(
             targetState = w.phase,
