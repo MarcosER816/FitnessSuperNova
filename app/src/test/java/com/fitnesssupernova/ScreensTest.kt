@@ -1,5 +1,6 @@
 package com.fitnesssupernova
 
+import com.fitnesssupernova.ui.undoable
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -114,7 +115,7 @@ class ScreensTest {
         nav.push(Route.EquipmentList()); shot("11b_equipment"); nav.pop()
         nav.push(Route.EquipmentEdit("eq_gym", "cable")); shot("11c_equipment_edit"); nav.pop()
         nav.push(Route.EquipmentList())
-        com.fitnesssupernova.ui.run { state.undoable("Deleted \"Home rack bar\"") { state.repo.deleteEquipment("eq_home") } }
+        state.undoable("Deleted \"Home rack bar\"") { state.repo.deleteEquipment("eq_home") }
         shot("11d_undo_message"); nav.pop()
 
         nav.switchTab(Tab.START); shot("12_start")
