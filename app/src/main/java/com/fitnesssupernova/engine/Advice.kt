@@ -137,19 +137,19 @@ object Advice {
                 if (done == null) reason = "No history yet — follow the plan"
                 else if (done.reps >= plan.reps) {
                     if (done.weight <= 0 && plan.weight <= 0) {
-                        reps = plan.reps + 1; reason = "Hit ${done.reps}/${plan.reps} reps → +1 rep (bodyweight)"
+                        reps = plan.reps + 1; reason = "Last: ${done.reps} × bodyweight, hit ${plan.reps} → +1 rep"
                     } else {
                         val pct = if (underTrained) 0.05 else 0.025
                         val from = max(done.weight, 0.0)
                         w = roundTo(from + max(from * pct, step), step, 1)
                         if (w <= from) w = from + step
-                        reason = "Hit ${done.reps}/${plan.reps} reps → add load (+${if (underTrained) "5" else "2.5"} %)"
+                        reason = "Last: ${done.reps} × ${fmtW(done.weight)}, hit ${plan.reps} → add load (+${if (underTrained) "5" else "2.5"} %)"
                     }
                 } else if (done.reps >= plan.reps * 0.85) {
-                    w = done.weight; reason = "${done.reps}/${plan.reps} reps, within 15 % → repeat ${fmtW(done.weight)}"
+                    w = done.weight; reason = "Last: ${done.reps} × ${fmtW(done.weight)}, within 15 % of ${plan.reps} → repeat"
                 } else {
-                    if (done.weight <= 0) { reps = max(1, (plan.reps * 0.95).roundToInt()); reason = "${done.reps}/${plan.reps} reps → fewer reps" }
-                    else { w = roundTo(done.weight * 0.95, step, -1); reason = "${done.reps}/${plan.reps} reps, more than 15 % off → drop 5 %" }
+                    if (done.weight <= 0) { reps = max(1, (plan.reps * 0.95).roundToInt()); reason = "Last: ${done.reps} of ${plan.reps} reps → fewer reps" }
+                    else { w = roundTo(done.weight * 0.95, step, -1); reason = "Last: ${done.reps} × ${fmtW(done.weight)}, more than 15 % short of ${plan.reps} → drop 5 %" }
                 }
                 if (factor < 1) {
                     if (w > 0) w = roundTo(w * factor, step, -1)

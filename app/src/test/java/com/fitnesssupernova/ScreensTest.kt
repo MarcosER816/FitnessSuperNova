@@ -64,12 +64,12 @@ class ScreensTest {
         var k = 0
         while (t < now - DAY) {
             val r = d.routine(order[k % order.size])!!
-            val bump = (k / 4) * 2.5
+            val bump = 1 + (k / 4) * 0.025 // +2.5 % per cycle
             val entries = r.items.map { item ->
                 val ex = d.exercise(item.exerciseId)!!
                 if (item.sets.isEmpty()) Entry(ex.id, item, minutes = item.minutes + k % 3, intensity = item.intensity, kmh = item.kmh)
                 else Entry(ex.id, item, sets = item.sets.flatMap { s ->
-                    val w = if (s.weight > 0) s.weight + bump else 0.0
+                    val w = if (s.weight > 0) Math.round(s.weight * bump / 2.5) * 2.5 else 0.0
                     if (ex.unilateral) listOf(DoneSet(s.reps, w, "L"), DoneSet(s.reps, w, "R")) else listOf(DoneSet(s.reps, w))
                 })
             }
