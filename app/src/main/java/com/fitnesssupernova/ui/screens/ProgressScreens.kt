@@ -96,11 +96,12 @@ fun ProgressHome() {
     val st = remember(d) { statuses(d) }
     var focusName by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = focusName?.let { MuscleGroup.valueOf(it) }
+    var deep by rememberSaveable { mutableStateOf(false) }
     Screen("Progress") {
         TodayBanner(d)
         Box(Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(20.dp))) {
             Body3D(
-                props = bodyProps(p, d).copy(colors = levelColors(p, st), focusGroup = focus),
+                props = bodyProps(p, d).copy(colors = levelColors(p, st), focusGroup = focus, deep = deep),
                 modifier = Modifier.fillMaxWidth().height(420.dp),
                 pickFilter = { focus == null || it.group == focus },
             ) { id ->
@@ -108,6 +109,7 @@ fun ProgressHome() {
                 if (focus == null) focusName = m.group.name
                 else app.nav.push(Route.MuscleDetail(m.id))
             }
+            DeepToggle(deep, Modifier.align(Alignment.TopEnd).padding(10.dp)) { deep = it }
             if (focus != null) {
                 Row(
                     Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(50))
@@ -166,14 +168,16 @@ fun MuscleDetailScreen(muscleId: String) {
     val s = remember(d) { Engine.status(d, muscleId) }
     val rec = d.muscles[muscleId]
     var range by rememberSaveable { mutableStateOf(Range.MONTH) }
+    var deep by rememberSaveable { mutableStateOf(m.deep) }
     val now = System.currentTimeMillis()
     Screen(m.name, onBack = { app.nav.pop() }, backLabel = "To muscle list") {
         Dim(m.group.label + if (m.subNames.isNotEmpty()) " · " + m.subNames.joinToString() else "")
         Box(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(20.dp))) {
             Body3D(
-                props = bodyProps(p, d).copy(colors = mapOf(muscleId to p.levelArgb(s.level).toInt()), focusGroup = m.group, selected = muscleId, dimOthers = true),
+                props = bodyProps(p, d).copy(colors = mapOf(muscleId to p.levelArgb(s.level).toInt()), focusGroup = m.group, selected = muscleId, dimOthers = true, deep = deep),
                 modifier = Modifier.fillMaxWidth().height(240.dp),
             )
+            DeepToggle(deep, Modifier.align(Alignment.TopEnd).padding(10.dp)) { deep = it }
         }
         CardBox(Modifier.fillMaxWidth().entrance(0), border = p.level(s.level).copy(alpha = 0.7f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,10 +222,19 @@ fun MuscleDetailScreen(muscleId: String) {
         SectionTitle("Max weight lifted by this muscle")
         CardBox(Modifier.fillMaxWidth()) {
             val pts = sessions.mapNotNull { ss ->
-                ss.entries.filter { (d.exercise(it.exerciseId)?.strain?.get(muscleId) ?: 0) >= 10 }
+                ss.entries.filter { en -> d.exercise(en.exerciseId)?.let { muscleId in Engine.involvedMuscles(it) } == true }
                     .flatMap { it.sets }.maxOfOrNull { it.weight }?.takeIf { it > 0 }?.let { ss.end to it }
             }
             LineChart(listOf(Series("kg", pts, p.graph1)), unit = "", xMin = from, xMax = now)
+        }
+        if (m.action.isNotEmpty() || m.attachments.isNotEmpty() || m.training.isNotEmpty()) {
+            SectionTitle("Anatomy")
+            CardBox(Modifier.fillMaxWidth()) {
+                if (m.action.isNotEmpty()) { Text("What it does", color = p.textDim, style = MaterialTheme.typography.labelMedium); Text(m.action, color = p.text) }
+                if (m.attachments.isNotEmpty()) { Text("Attachments", color = p.textDim, style = MaterialTheme.typography.labelMedium); Text(m.attachments, color = p.text) }
+                if (m.training.isNotEmpty()) { Text("Train it with", color = p.textDim, style = MaterialTheme.typography.labelMedium); Text(m.training, color = p.text) }
+                if (m.deep) Dim("Deep muscle: switch on \"Deep layer\" to see it.")
+            }
         }
         SectionTitle("Exercises that target it")
         val exs = d.exercises.filter { (it.strain[muscleId] ?: 0) > 0 }.sortedByDescending { it.strain[muscleId] }

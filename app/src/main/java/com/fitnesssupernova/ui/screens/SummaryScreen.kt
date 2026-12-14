@@ -60,7 +60,7 @@ fun SummaryScreen(route: Route.Summary) {
     val draft = route.draft
     val strained = remember(route.key) {
         Engine.sessionStrain(d, draft.entries).first.entries.sortedByDescending { it.value }
-            .filter { e -> draft.entries.any { (d.exercise(it.exerciseId)?.strain?.get(e.key) ?: 0) >= 10 } }
+            .filter { e -> draft.entries.any { en -> d.exercise(en.exerciseId)?.let { e.key in com.fitnesssupernova.engine.Engine.involvedMuscles(it) } == true } }
             .map { it.key }
     }
     var discard by remember { mutableStateOf(false) }
@@ -116,7 +116,7 @@ fun SummaryScreen(route: Route.Summary) {
                 Dim("Muscle ${route.failureIndex + 1} of ${strained.size}")
                 Box(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(20.dp))) {
                     Body3D(
-                        props = bodyProps(p, d).copy(blink = m, focusGroup = MuscleCatalog.get(m)?.group),
+                        props = bodyProps(p, d).copy(blink = m, focusGroup = MuscleCatalog.get(m)?.group, deep = MuscleCatalog.get(m)?.deep == true),
                         modifier = Modifier.fillMaxWidth().height(330.dp),
                     )
                 }

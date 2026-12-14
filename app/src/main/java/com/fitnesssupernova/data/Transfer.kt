@@ -65,8 +65,9 @@ object Transfer {
             val strain = LinkedHashMap<String, Int>()
             val unknown = mutableListOf<String>()
             fun add(key: String, v: Double) {
-                val id = resolveMuscle(key)
-                if (id == null) unknown += key else strain[id] = (strain[id] ?: 0) + v.toInt().coerceIn(0, 100)
+                val ids = MuscleAliases.resolve(key)
+                if (ids.isEmpty()) unknown += key
+                else MuscleAliases.split(v.toInt().coerceIn(0, 100), ids).forEach { (id, s) -> strain[id] = (strain[id] ?: 0) + s }
             }
             when (musclesEl) {
                 is JsonObject -> musclesEl.forEach { (k, v) -> add(k, v.jsonPrimitive.doubleOrNull ?: 0.0) }
@@ -85,13 +86,8 @@ object Transfer {
         }
     }
 
-    fun resolveMuscle(key: String): String? {
-        val k = key.trim().lowercase()
-        MuscleCatalog.get(k)?.let { return it.id }
-        return MuscleCatalog.muscles.firstOrNull { m ->
-            m.name.lowercase() == k || m.subNames.any { it.lowercase() == k }
-        }?.id
-    }
+    /** the single catalogue muscle a name stands for, or null when unknown or ambiguous */
+    fun resolveMuscle(key: String): String? = MuscleAliases.resolve(key).singleOrNull()
 
     fun catalogText(): String = buildString {
         MuscleCatalog.groups.forEach { g ->
@@ -110,11 +106,13 @@ object Transfer {
         appendLine("Write the exercise(s) I describe as JSON, using ONLY the muscle ids listed below.")
         appendLine()
         appendLine("Format (one object, or an array of objects):")
-        appendLine("""{"name": "Incline dumbbell press", "description": "Short how-to.", "type": "Weights", "unilateral": false, "muscles": {"pec_upper": 45, "pec_mid": 20, "delt_front": 20, "triceps": 15}}""")
+        appendLine("""{"name": "Incline dumbbell press", "description": "Short how-to.", "type": "Weights", "unilateral": false, "muscles": {"pecc": 35, "pecs": 15, "dela": 20, "trilat": 10, "trimed": 10, "trilong": 5, "serr": 5}}""")
         appendLine()
         appendLine("Rules:")
         appendLine("- \"type\" is \"Weights\" or \"Cardio\".")
         appendLine("- \"muscles\" maps muscle id -> share of the exercise's strain in percent (0-100). Shares should add up to about 100.")
+        appendLine("- Muscles are listed head by head: split a muscle's share over its heads (e.g. quadriceps = rf, vl, vm, vi; triceps = trilong, trilat, trimed).")
+        appendLine("- Muscles marked [deep] lie under others; include them when they work (e.g. vi in squats, brach in curls).")
         appendLine("- \"unilateral\" is true when the exercise is done one side at a time (e.g. one-arm row, lunges).")
         appendLine("- Names must be unique; these already exist: ${existing.joinToString { it.name }.ifEmpty { "(none)" }}.")
         appendLine("- Reply with the JSON only.")

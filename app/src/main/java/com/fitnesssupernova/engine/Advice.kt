@@ -69,7 +69,7 @@ object Advice {
         val step = d.prefs.weightStep
         return r.items.mapIndexedNotNull { idx, item ->
             val ex = d.exercise(item.exerciseId) ?: return@mapIndexedNotNull null
-            val loaded = ex.strain.filterValues { it >= 15 }.keys
+            val loaded = Engine.mainMuscles(ex)
             val notes = mutableListOf<String>()
             var factor = 1.0
             fun cap(f: Double, note: String) {

@@ -255,6 +255,7 @@ fun ExerciseMusclesScreen(route: Route.ExerciseMuscles) {
     }
     var unilateral by remember { mutableStateOf(route.unilateral ?: ex.unilateral) }
     var selected by remember { mutableStateOf<String?>(null) }
+    var deep by remember { mutableStateOf(false) }
     val haptic = rememberHaptic()
     val group = route.group
     val total = draft.values.sum()
@@ -264,13 +265,14 @@ fun ExerciseMusclesScreen(route: Route.ExerciseMuscles) {
     Screen("Muscles: ${ex.name}", onBack = { app.nav.pop() }) {
         Box(Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(20.dp))) {
             Body3D(
-                props = bodyProps(p, d).copy(colors = colors, focusGroup = group, selected = selected, dimOthers = true),
+                props = bodyProps(p, d).copy(colors = colors, focusGroup = group, selected = selected, dimOthers = true, deep = deep),
                 modifier = Modifier.fillMaxWidth().height(340.dp),
                 pickFilter = { group == null || it.group == group },
             ) { id ->
                 val m = id?.let { MuscleCatalog.get(it) } ?: return@Body3D
                 if (group == null) route.group = m.group else selected = m.id
             }
+            DeepToggle(deep, Modifier.align(Alignment.TopEnd).padding(10.dp)) { deep = it }
             Dim(if (group == null) "Tap a muscle group to edit it" else "Tap a muscle, then set its share",
                 Modifier.align(Alignment.BottomCenter).padding(10.dp))
         }

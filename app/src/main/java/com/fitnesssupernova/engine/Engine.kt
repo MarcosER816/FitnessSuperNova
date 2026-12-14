@@ -128,11 +128,33 @@ object Engine {
         else if (kmh != null && kmh > 0) (kmh / 2.0).coerceIn(1.0, 10.0)
         else 5.0
 
-    /** effective set credit for a share (Pelland 2024: direct = 1, indirect = 0.5) */
-    fun setCredit(share: Int): Double = when {
-        share >= 30 -> 1.0
-        share >= 10 -> 0.5
+    /**
+     * Effective set credit for a muscle's share of an exercise (Pelland 2024: direct = 1, indirect = 0.5).
+     * Shares are judged against the exercise's biggest share, because a movement driven by one
+     * big muscle spreads its strain over several heads (e.g. the four quadriceps).
+     */
+    fun setCredit(share: Int, maxShare: Int): Double = when {
+        share < 3 || maxShare <= 0 -> 0.0
+        share >= MAIN_K * maxShare -> 1.0
+        share >= HELPER_K * maxShare -> 0.5
         else -> 0.0
+    }
+
+    const val MAIN_K = 0.35
+    const val HELPER_K = 0.15
+
+    private fun maxShare(ex: Exercise) = ex.strain.values.maxOrNull() ?: 0
+
+    /** muscles that drive the exercise (direct work) */
+    fun mainMuscles(ex: Exercise): Set<String> {
+        val mx = maxShare(ex)
+        return ex.strain.filter { (_, s) -> s >= 5 && s >= MAIN_K * mx }.keys
+    }
+
+    /** muscles that do noticeable work (direct or helping) */
+    fun involvedMuscles(ex: Exercise): Set<String> {
+        val mx = maxShare(ex)
+        return ex.strain.filter { (_, s) -> s >= 3 && s >= HELPER_K * mx }.keys
     }
 
     fun entryStrain(e: Entry, ex: Exercise, bodyMass: Double): Map<String, Double> {
@@ -155,12 +177,14 @@ object Engine {
     fun entryEffSets(e: Entry, ex: Exercise): Map<String, Double> {
         val n = if (ex.type == ExType.CARDIO) e.minutes / 10.0
         else if (ex.unilateral) e.sets.size / 2.0 else e.sets.size.toDouble()
-        return ex.strain.mapValues { (_, s) -> n * setCredit(s) }.filterValues { it > 0 }
+        val mx = maxShare(ex)
+        return ex.strain.mapValues { (_, s) -> n * setCredit(s, mx) }.filterValues { it > 0 }
     }
 
     fun itemEffSets(it: RoutineItem, ex: Exercise): Map<String, Double> {
         val n = if (ex.type == ExType.CARDIO) it.minutes / 10.0 else it.sets.size.toDouble()
-        return ex.strain.mapValues { (_, s) -> n * setCredit(s) }.filterValues { v -> v > 0 }
+        val mx = maxShare(ex)
+        return ex.strain.mapValues { (_, s) -> n * setCredit(s, mx) }.filterValues { v -> v > 0 }
     }
 
     fun routineSets(d: AppData, r: Routine): Map<String, Double> {
@@ -174,7 +198,7 @@ object Engine {
 
     /** muscles a routine loads meaningfully (share ≥ 20 % in at least one exercise) */
     fun routineMuscles(d: AppData, r: Routine): Set<String> = r.items.flatMap { item ->
-        d.exercise(item.exerciseId)?.strain?.filterValues { it >= 20 }?.keys ?: emptySet()
+        d.exercise(item.exerciseId)?.let { mainMuscles(it) } ?: emptySet()
     }.toSet()
 
     fun sessionStrain(d: AppData, entries: List<Entry>): Pair<Map<String, Double>, Map<String, Double>> {
@@ -257,9 +281,11 @@ object Engine {
         }
 
     fun isCompound(ex: Exercise): Boolean {
-        val big = ex.strain.filterValues { it >= 15 }.keys
+        // several joints: the main muscles sit in two regions, or many muscles share the work
+        val mx = maxShare(ex)
+        val big = ex.strain.filter { (_, s) -> s >= 5 && s >= 0.3 * mx }.keys
         val groups = big.mapNotNull { MuscleCatalog.get(it)?.group }.toSet()
-        return big.size >= 3 || groups.size >= 2
+        return big.size >= 5 || groups.size >= 2
     }
 }
 

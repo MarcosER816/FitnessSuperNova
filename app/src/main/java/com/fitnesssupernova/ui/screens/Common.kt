@@ -45,6 +45,14 @@ fun bodyProps(p: Palette, d: AppData) = BodyProps(
     blinkColor = d.prefs.colors.blue.toInt(),
 )
 
+/** Chip on a 3D view that peels away the superficial muscles. */
+@Composable
+fun DeepToggle(deep: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    com.fitnesssupernova.ui.components.Chip(
+        if (deep) "Deep layer ✓" else "Deep layer", selected = deep, modifier = modifier,
+    ) { onChange(!deep) }
+}
+
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun Legend() {

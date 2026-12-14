@@ -67,7 +67,7 @@ object Planner {
     fun avoidList(d: AppData, r: Routine, now: Long = System.currentTimeMillis()): List<Avoid> {
         val resting = restingMuscles(d, r, now).associateBy { it.muscleId }
         return r.items.mapNotNull { d.exercise(it.exerciseId) }.distinctBy { it.id }.mapNotNull { ex ->
-            val hits = ex.strain.filterValues { it >= 20 }.keys
+            val hits = Engine.mainMuscles(ex)
             val injured = hits.filter { d.injury(it).ordinal >= Severity.MODERATE.ordinal }
             val rest = hits.filter { it in resting }
             when {

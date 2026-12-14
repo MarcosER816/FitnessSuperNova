@@ -75,7 +75,7 @@ class ScreensTest {
             k++
         }
         return d.copy(
-            injuries = mapOf("biceps" to Severity.MILD, "hamstrings" to Severity.MODERATE),
+            injuries = mapOf("bic" to Severity.MILD, "bf" to Severity.MODERATE),
             weekPlan = listOf("seed_r_push", PLAN_REST, "seed_r_pull", null, "seed_r_legs", null, PLAN_REST),
         )
     }
@@ -90,7 +90,7 @@ class ScreensTest {
         val nav = state.nav
 
         shot("01_progress")
-        nav.push(Route.MuscleDetail("pec_mid")); shot("02_muscle_detail"); nav.pop()
+        nav.push(Route.MuscleDetail("pecs")); shot("02_muscle_detail"); nav.pop()
         nav.push(Route.Today()); shot("03_today"); nav.pop()
 
         nav.switchTab(Tab.EXERCISES); shot("04_exercises")

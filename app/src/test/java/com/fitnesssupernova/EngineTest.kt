@@ -31,9 +31,9 @@ import org.junit.Test
 
 class EngineTest {
     private val now = 1_800_000_000_000L
-    private val bench = Exercise("b", "Bench", strain = mapOf("pec_mid" to 50, "triceps" to 50))
-    private val row = Exercise("r", "Row", strain = mapOf("lats" to 100), unilateral = true)
-    private val run = Exercise("run", "Run", type = ExType.CARDIO, strain = mapOf("quads" to 100))
+    private val bench = Exercise("b", "Bench", strain = mapOf("pecs" to 50, "trilat" to 50))
+    private val row = Exercise("r", "Row", strain = mapOf("lat" to 100), unilateral = true)
+    private val run = Exercise("run", "Run", type = ExType.CARDIO, strain = mapOf("vl" to 100))
     private val base = AppData(exercises = listOf(bench, row, run), stats = listOf(Stat(0, 80.0, 180.0)))
 
     private fun session(at: Long, vararg e: Entry) = Session("s$at", "rt", "R", at - 3600_000, at, e.toList())
@@ -48,43 +48,43 @@ class EngineTest {
     @Test fun strainRepsTimesWeightTimesShare() {
         val e = lift(bench, DoneSet(10, 100.0), DoneSet(10, 100.0))
         val s = Engine.entryStrain(e, bench, 80.0)
-        assertEquals(1000.0, s["pec_mid"]!!, 1e-6) // 2 × 10 × 100 × 50 %
+        assertEquals(1000.0, s["pecs"]!!, 1e-6) // 2 × 10 × 100 × 50 %
     }
 
     @Test fun bodyweightCountsSixtyPercent() {
         val e = lift(bench, DoneSet(10, 0.0))
-        assertEquals(10 * 48.0 * 0.5, Engine.entryStrain(e, bench, 80.0)["pec_mid"]!!, 1e-6)
+        assertEquals(10 * 48.0 * 0.5, Engine.entryStrain(e, bench, 80.0)["pecs"]!!, 1e-6)
     }
 
     @Test fun unilateralSidesAveraged() {
         val e = Entry(row.id, RoutineItem(row.id), listOf(DoneSet(10, 20.0, "L"), DoneSet(10, 20.0, "R")))
-        assertEquals(200.0, Engine.entryStrain(e, row, 80.0)["lats"]!!, 1e-6)
-        assertEquals(1.0, Engine.entryEffSets(e, row)["lats"]!!, 1e-6)
+        assertEquals(200.0, Engine.entryStrain(e, row, 80.0)["lat"]!!, 1e-6)
+        assertEquals(1.0, Engine.entryEffSets(e, row)["lat"]!!, 1e-6)
     }
 
     @Test fun cardioTimeTimesIntensityTimesThree() {
         val e = Entry(run.id, RoutineItem(run.id), minutes = 20.0, intensity = 5.0)
-        assertEquals(300.0, Engine.entryStrain(e, run, 80.0)["quads"]!!, 1e-6)
+        assertEquals(300.0, Engine.entryStrain(e, run, 80.0)["vl"]!!, 1e-6)
     }
 
     @Test fun failureSetsBaselineAndOverloadTriggersRest() {
         val s1 = session(now, lift(bench, DoneSet(10, 100.0)))
-        val r1 = Engine.commit(base, s1, setOf("pec_mid"), now)
-        val rec = r1.data.muscles["pec_mid"]!!
+        val r1 = Engine.commit(base, s1, setOf("pecs"), now)
+        val rec = r1.data.muscles["pecs"]!!
         assertTrue(rec.confirmed)
         assertEquals(500.0, rec.baseline, 1e-6)
         assertEquals(1.0, rec.lastRatio, 1e-6)
         assertEquals(now + 48 * 3600_000L, rec.restUntil)
-        assertEquals(Level.BLUE, Engine.status(r1.data, "pec_mid", now + DAY).level)
+        assertEquals(Level.BLUE, Engine.status(r1.data, "pecs", now + DAY).level)
 
         // 150 % of ideal → overload
         val later = now + 4 * DAY
         val s2 = session(later, lift(bench, DoneSet(15, 100.0)))
         val r2 = Engine.commit(r1.data, s2, emptySet(), later)
-        val rec2 = r2.data.muscles["pec_mid"]!!
+        val rec2 = r2.data.muscles["pecs"]!!
         assertEquals(later, rec2.overloadAt)
-        assertTrue(r2.alerts.any { it.muscleId == "pec_mid" && it.severe })
-        assertEquals(Level.PURPLE, Engine.status(r2.data, "pec_mid", later + DAY).level)
+        assertTrue(r2.alerts.any { it.muscleId == "pecs" && it.severe })
+        assertEquals(Level.PURPLE, Engine.status(r2.data, "pecs", later + DAY).level)
         // band lowered after rest, then recovered after 21 more days
         assertEquals(0.8, Engine.bandFactor(rec2, later + 7 * DAY), 1e-6)
         assertEquals(0.9, Engine.bandFactor(rec2, later + 7 * DAY + 21 * DAY / 2), 1e-6)
@@ -94,18 +94,18 @@ class EngineTest {
     @Test fun unconfirmedNeverOverloads() {
         val r1 = Engine.commit(base, session(now, lift(bench, DoneSet(10, 100.0))), emptySet(), now)
         val r2 = Engine.commit(r1.data, session(now + 3 * DAY, lift(bench, DoneSet(20, 100.0))), emptySet(), now + 3 * DAY)
-        assertEquals(0L, r2.data.muscles["pec_mid"]!!.overloadAt)
+        assertEquals(0L, r2.data.muscles["pecs"]!!.overloadAt)
     }
 
     @Test fun untrainedOver14DaysIsRed() {
-        val d = base.copy(muscles = mapOf("pec_mid" to MuscleRecord(baseline = 100.0, lastTrained = now - 15 * DAY, lastRatio = 1.1)))
-        assertEquals(Level.RED, Engine.status(d, "pec_mid", now).level)
-        assertEquals(Level.GREY, Engine.status(d, "lats", now).level)
+        val d = base.copy(muscles = mapOf("pecs" to MuscleRecord(baseline = 100.0, lastTrained = now - 15 * DAY, lastRatio = 1.1)))
+        assertEquals(Level.RED, Engine.status(d, "pecs", now).level)
+        assertEquals(Level.GREY, Engine.status(d, "lat", now).level)
     }
 
     @Test fun injuryIsPurple() {
-        val d = base.copy(injuries = mapOf("lats" to Severity.MILD))
-        assertEquals(Level.PURPLE, Engine.status(d, "lats", now).level)
+        val d = base.copy(injuries = mapOf("lat" to Severity.MILD))
+        assertEquals(Level.PURPLE, Engine.status(d, "lat", now).level)
     }
 
     @Test fun restHoursScaleWithSets() {
@@ -135,7 +135,7 @@ class EngineTest {
     }
 
     @Test fun adviceCapsForInjury() {
-        val d = base.copy(injuries = mapOf("triceps" to Severity.MODERATE), sessions = listOf(session(now - 3 * DAY, lift(bench, DoneSet(9, 100.0)))))
+        val d = base.copy(injuries = mapOf("trilat" to Severity.MODERATE), sessions = listOf(session(now - 3 * DAY, lift(bench, DoneSet(9, 100.0)))))
         val a = Advice.advise(d, routine(SetPlan(10, 100.0)), now)[0]
         assertEquals(0.7, a.factor, 1e-6)
         assertEquals(70.0, a.sets[0].weight, 1e-6)
@@ -153,14 +153,14 @@ class EngineTest {
         assertEquals(180, RestAdvice.recommend(d, compound, 5).seconds)
         assertEquals(75, RestAdvice.recommend(d, iso, 12).seconds)
         assertEquals(60, RestAdvice.recommend(d, iso, 12, switchingSides = true).seconds)
-        assertEquals(105, RestAdvice.recommend(d.copy(injuries = mapOf("biceps" to Severity.MILD)), iso, 12).seconds)
+        assertEquals(105, RestAdvice.recommend(d.copy(injuries = mapOf("bic" to Severity.MILD)), iso, 12).seconds)
     }
 
     @Test fun restingMusclesProduceSkipList() {
         val d0 = Seed.initial()
         val push = d0.routines.first { it.title == "Push day" }
         val rec = MuscleRecord(baseline = 1.0, confirmed = true, overloadAt = System.currentTimeMillis() - DAY, lastTrained = System.currentTimeMillis() - DAY, lastRatio = 1.5)
-        val d = d0.copy(muscles = mapOf("pec_mid" to rec, "triceps" to rec, "delt_front" to rec, "delt_side" to rec))
+        val d = d0.copy(muscles = mapOf("pecs" to rec, "pecc" to rec, "trilat" to rec, "trimed" to rec, "trilong" to rec, "dela" to rec, "dell" to rec))
         val v = Planner.evaluate(d, push)
         assertTrue(v.avoid.isNotEmpty())
         assertTrue(v.verdict != Verdict.GO)
@@ -193,8 +193,45 @@ class EngineTest {
         Transfer.parseExercises("""{"name":"X","muscles":{"not_a_muscle":50}}""")
     }
 
+    @Test fun legacyIdsSplitOnImport() {
+        val ex = Transfer.parseExercises("""{"name":"Squat","muscles":{"quads":40,"Glutes":20,"hamstrings":30,"vl":10}}""").single()
+        assertEquals(mapOf("rf" to 10, "vl" to 20, "vm" to 10, "vi" to 10, "bf" to 10, "st" to 10, "sm" to 10), ex.strain.filterKeys { it != "gmax" && it != "gmed" })
+        assertEquals(100, ex.strain.values.sum())
+    }
+
+    @Test fun migrationMovesOldIds() {
+        val old = AppData(
+            exercises = listOf(Exercise("x", "Old", strain = mapOf("triceps" to 90, "pec_mid" to 10))),
+            muscles = mapOf("triceps" to MuscleRecord(baseline = 300.0, confirmed = true)),
+            injuries = mapOf("quads" to Severity.MILD),
+        )
+        val d = com.fitnesssupernova.data.Migration.migrate(old)
+        assertEquals(mapOf("trilong" to 30, "trilat" to 30, "trimed" to 30, "pecs" to 10), d.exercises[0].strain)
+        assertEquals(100.0, d.muscles["trimed"]!!.baseline, 1e-6)
+        assertEquals(Severity.MILD, d.injuries["vi"])
+        assertTrue(d.muscles.keys.all { MuscleCatalog.get(it) != null })
+    }
+
+    @Test fun setCreditIsRelativeToBiggestShare() {
+        val squat = Seed.exercises.first { it.name == "Back squat" }
+        val sets = Engine.entryEffSets(lift(squat, DoneSet(5, 100.0), DoneSet(5, 100.0)), squat)
+        assertEquals(2.0, sets["vl"]!!, 1e-6)   // a quad head counts fully
+        assertEquals(2.0, sets["gmax"]!!, 1e-6)
+        assertEquals(1.0, sets["rf"]!!, 1e-6)   // helper
+        assertEquals(null, sets["bf"])          // 2 % share: no credit
+        assertTrue(Engine.isCompound(squat))
+        assertFalse(Engine.isCompound(Seed.exercises.first { it.name == "Triceps pushdown" }))
+    }
+
+    @Test fun seedUsesCatalogIds() {
+        Seed.exercises.forEach { ex ->
+            assertTrue(ex.name, ex.strain.keys.all { MuscleCatalog.get(it) != null })
+            assertEquals(ex.name, 100, ex.strain.values.sum())
+        }
+    }
+
     @Test fun promptsMentionCatalog() {
-        assertTrue(Transfer.exercisePrompt(emptyList()).contains("pec_mid"))
+        assertTrue(Transfer.exercisePrompt(emptyList()).contains("pecs"))
         assertTrue(Transfer.routinePrompt(Seed.initial()).contains("Bench press"))
     }
 }

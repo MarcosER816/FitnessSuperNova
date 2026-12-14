@@ -153,7 +153,7 @@ fun WeeklyPlanScreen() {
                     else -> p.accent
                 }
             }
-            Dim("Shaded: the 10–20 effective sets per week target. A group counts its most-trained muscle; a set is 1 for the main muscle (≥ 30 % share) and 0.5 for helpers (10–29 %).")
+            Dim("Shaded: the 10–20 effective sets per week target. A group counts its most-trained muscle; a set counts 1 for the main muscles (share at least 35 % of the exercise's biggest share) and 0.5 for helpers (15–35 %).")
         }
         CardBox(Modifier.fillMaxWidth(), border = p.accent2.copy(alpha = 0.5f)) {
             Text("How the app decides", color = p.text, style = MaterialTheme.typography.titleMedium)

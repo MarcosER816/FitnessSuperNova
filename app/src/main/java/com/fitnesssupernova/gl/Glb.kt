@@ -5,23 +5,38 @@ import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-class MeshData(val name: String, val positions: FloatArray, val normals: FloatArray, val indices: ShortArray)
+/** One vertex attribute: tightly packed bytes ready for glBufferData. */
+class Attr(val data: ByteBuffer, val size: Int, val glType: Int, val normalized: Boolean, val count: Int)
 
-/** Minimal binary glTF 2.0 reader: float VEC3 positions/normals and uint16 indices. */
+class MeshData(val name: String, val attrs: Map<String, Attr>, val indices: ShortArray) {
+    fun floats(name: String): FloatArray {
+        val a = attrs.getValue(name)
+        val fb = a.data.duplicate().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        return FloatArray(a.count * a.size).also { fb.get(it) }
+    }
+    fun bytes(name: String): ByteArray {
+        val a = attrs.getValue(name)
+        return ByteArray(a.count * a.size).also { a.data.duplicate().get(it) }
+    }
+}
+
+/** Minimal binary glTF 2.0 reader: float / unsigned-byte vertex attributes and uint16 indices. */
 object Glb {
-    @Volatile private var cache: Map<String, MeshData>? = null
+    @Volatile private var cache: List<MeshData>? = null
 
-    fun load(context: Context, asset: String = "body.glb"): Map<String, MeshData> {
+    fun load(context: Context, asset: String = "body.glb"): List<MeshData> {
         cache?.let { return it }
-        val bytes = context.assets.open(asset).use { it.readBytes() }
-        return parse(bytes).also { cache = it }
+        synchronized(this) {
+            cache?.let { return it }
+            val bytes = context.assets.open(asset).use { it.readBytes() }
+            return parse(bytes).also { cache = it }
+        }
     }
 
-    fun parse(bytes: ByteArray): Map<String, MeshData> {
+    fun parse(bytes: ByteArray): List<MeshData> {
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         require(bb.int == 0x46546C67) { "Not a GLB file" }
-        bb.int // version
-        bb.int // length
+        bb.int; bb.int
         var json: JSONObject? = null
         var binStart = -1
         while (bb.remaining() >= 8) {
@@ -39,37 +54,29 @@ object Glb {
         val views = gltf.getJSONArray("bufferViews")
         val accessors = gltf.getJSONArray("accessors")
 
-        fun accessorBuffer(i: Int): Triple<ByteBuffer, Int, Int> {
+        fun attr(i: Int): Attr {
             val a = accessors.getJSONObject(i)
             val v = views.getJSONObject(a.getInt("bufferView"))
+            val size = when (a.getString("type")) { "SCALAR" -> 1; "VEC2" -> 2; "VEC3" -> 3; else -> 4 }
+            val ct = a.getInt("componentType")
+            val compBytes = when (ct) { 5126, 5125 -> 4; 5123, 5122 -> 2; else -> 1 }
+            val count = a.getInt("count")
             val off = binStart + v.optInt("byteOffset", 0) + a.optInt("byteOffset", 0)
-            val buf = ByteBuffer.wrap(bytes, off, v.getInt("byteLength")).order(ByteOrder.LITTLE_ENDIAN)
-            return Triple(buf, a.getInt("count"), a.getInt("componentType"))
-        }
-
-        fun floats(i: Int): FloatArray {
-            val (buf, count, _) = accessorBuffer(i)
-            return FloatArray(count * 3) { buf.float }
-        }
-
-        fun shorts(i: Int): ShortArray {
-            val (buf, count, ct) = accessorBuffer(i)
-            return when (ct) {
-                5123 -> ShortArray(count) { buf.short }
-                5121 -> ShortArray(count) { (buf.get().toInt() and 0xFF).toShort() }
-                else -> ShortArray(count) { buf.int.toShort() }
-            }
+            val buf = ByteBuffer.allocateDirect(count * size * compBytes).order(ByteOrder.nativeOrder())
+            buf.put(bytes, off, count * size * compBytes).position(0)
+            return Attr(buf, size, ct, a.optBoolean("normalized", false), count)
         }
 
         val meshes = gltf.getJSONArray("meshes")
-        val out = LinkedHashMap<String, MeshData>()
-        for (m in 0 until meshes.length()) {
+        return (0 until meshes.length()).map { m ->
             val mesh = meshes.getJSONObject(m)
             val prim = mesh.getJSONArray("primitives").getJSONObject(0)
             val attrs = prim.getJSONObject("attributes")
-            val name = mesh.optString("name", "mesh$m")
-            out[name] = MeshData(name, floats(attrs.getInt("POSITION")), floats(attrs.getInt("NORMAL")), shorts(prim.getInt("indices")))
+            val map = attrs.keys().asSequence().associateWith { attr(attrs.getInt(it)) }
+            val ia = attr(prim.getInt("indices"))
+            val idx = ShortArray(ia.count)
+            ia.data.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(idx)
+            MeshData(mesh.optString("name", "mesh$m"), map, idx)
         }
-        return out
     }
 }

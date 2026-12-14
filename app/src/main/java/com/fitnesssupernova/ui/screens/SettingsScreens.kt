@@ -253,6 +253,7 @@ fun InjuriesScreen() {
     val p = LocalPalette.current
     val d = appData()
     val haptic = rememberHaptic()
+    var deep by remember { mutableStateOf(false) }
     val purple = p.raw.purple.toInt()
     val colors = d.injuries.filterValues { it != Severity.OK }.mapValues { (_, s) ->
         when (s) {
@@ -272,9 +273,10 @@ fun InjuriesScreen() {
         Dim("Tap a muscle to cycle OK → mild → moderate → severe → OK. Injured muscles turn purple everywhere in the app.")
         Box(Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(20.dp))) {
             Body3D(
-                props = bodyProps(p, d).copy(colors = colors),
+                props = bodyProps(p, d).copy(colors = colors, deep = deep),
                 modifier = Modifier.fillMaxWidth().height(420.dp),
             ) { id -> if (id != null) cycle(id) }
+            DeepToggle(deep, Modifier.align(Alignment.TopEnd).padding(10.dp)) { deep = it }
         }
         val injured = d.injuries.filterValues { it != Severity.OK }
         SectionTitle("Injured muscles")

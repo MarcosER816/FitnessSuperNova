@@ -23,7 +23,7 @@ object RestAdvice {
             reps <= 8 -> 90 to "Isolation lift: 75–90 s"
             else -> 75 to "Isolation lift: 75–90 s"
         }
-        val injured = ex.strain.filterValues { it >= 15 }.keys.any { d.injury(it) != Severity.OK }
+        val injured = Engine.mainMuscles(ex).any { d.injury(it) != Severity.OK }
         if (injured) { s += 30; why += " · +30 s (injured muscle)" }
         return RestRec(s, why)
     }

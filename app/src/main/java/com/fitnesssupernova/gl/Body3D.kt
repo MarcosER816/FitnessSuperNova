@@ -27,7 +27,7 @@ object Body3DConfig {
 class BodySurface(context: Context) : GLSurfaceView(context) {
     val renderer = BodyRenderer(context.applicationContext)
     var onTap: (String?) -> Unit = {}
-    var pickFilter: (Instance) -> Boolean = { true }
+    var pickFilter: (com.fitnesssupernova.data.Muscle) -> Boolean = { true }
     var lastFocus: MuscleGroup? = null
     var focusInit = false
 
@@ -76,13 +76,13 @@ class BodySurface(context: Context) : GLSurfaceView(context) {
 fun Body3D(
     props: BodyProps,
     modifier: Modifier = Modifier,
-    pickFilter: (Instance) -> Boolean = { true },
+    pickFilter: (com.fitnesssupernova.data.Muscle) -> Boolean = { true },
     onTap: (String?) -> Unit = {},
 ) {
     if (!Body3DConfig.enabled) {
         // JVM tests have no EGL: show a stand-in
         Box(modifier.background(Color(0xFF1B1F2A)), contentAlignment = Alignment.Center) {
-            Text("3D body" + (props.focusGroup?.let { " · ${it.label}" } ?: ""), color = Color.Gray)
+            Text("3D body" + (props.focusGroup?.let { " · ${it.label}" } ?: "") + (if (props.deep) " · deep" else ""), color = Color.Gray)
         }
         return
     }
@@ -100,11 +100,8 @@ fun Body3D(
             v.renderer.props = props
             if (!v.focusInit || v.lastFocus != props.focusGroup) {
                 v.renderer.focus(props.focusGroup)
-                if (!v.focusInit) {
-                    // jump straight there on first show
-                    val c = v.renderer.camera
-                    c.yaw = c.gYaw; c.pitch = c.gPitch; c.dist = c.gDist; c.tx = c.gtx; c.ty = c.gty; c.tz = c.gtz
-                }
+                // jump straight there on first show
+                if (!v.focusInit) v.renderer.camera.snap()
                 v.lastFocus = props.focusGroup
                 v.focusInit = true
             }
