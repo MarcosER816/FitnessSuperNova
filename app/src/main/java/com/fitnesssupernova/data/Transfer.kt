@@ -84,7 +84,7 @@ object Transfer {
                 strain = strain.mapValues { it.value.coerceIn(0, 100) }.filterValues { it > 0 },
                 unilateral = (o["unilateral"] as? JsonPrimitive)?.booleanOrNull ?: false,
                 // optional 3D movement; a malformed one is dropped rather than failing the import
-                movement = o["movement"]?.let { runCatching { AppJson.decodeFromJsonElement(Movement.serializer(), it) }.getOrNull() },
+                movement = o["movement"]?.let { runCatching { com.fitnesssupernova.anim.MovementGuide.check(it).movement }.getOrNull() },
             )
         }
     }
@@ -118,12 +118,32 @@ object Transfer {
         appendLine("- Muscles marked [deep] lie under others; include them when they work (e.g. vi in squats, brach in curls).")
         appendLine("- \"unilateral\" is true when the exercise is done one side at a time (e.g. one-arm row, lunges).")
         appendLine("- Names must be unique; these already exist: ${existing.joinToString { it.name }.ifEmpty { "(none)" }}.")
+        appendLine("- Add a \"movement\" to every Weights exercise (and to cardio done on the spot), following the movement guide below.")
         appendLine("- Reply with the JSON only.")
         appendLine()
         appendLine("Muscle catalog:")
         append(catalogText())
         appendLine()
+        append(com.fitnesssupernova.anim.MovementGuide.guide())
+        appendLine()
         appendLine("Exercise(s) I want: <describe them here>")
+    }
+
+    /** Prompt asking an LLM for the movement of one exercise. */
+    fun movementPrompt(ex: Exercise): String = buildString {
+        appendLine("You are helping me animate an exercise in my workout tracker app FITNESSSUPERNOVA.")
+        appendLine("Write the 3D movement of this exercise as JSON, following the guide below.")
+        appendLine()
+        appendLine("Exercise: ${ex.name}${if (ex.unilateral) " (one side at a time: move the left side)" else ""}")
+        if (ex.desc.isNotBlank()) appendLine("Description: ${ex.desc}")
+        val ms = ex.strain.entries.sortedByDescending { it.value }.take(6).joinToString { "${MuscleCatalog.name(it.key)} ${it.value}%" }
+        if (ms.isNotEmpty()) appendLine("Muscles worked: $ms")
+        appendLine()
+        append(com.fitnesssupernova.anim.MovementGuide.guide())
+        appendLine()
+        appendLine("Reply with the movement JSON only (the object with \"keys\").")
+        appendLine()
+        appendLine("Anything special about how I do it: <optional>")
     }
 
     // ---------- routines ----------

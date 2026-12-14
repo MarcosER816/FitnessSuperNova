@@ -55,6 +55,11 @@ sealed class Route {
         var joint by mutableStateOf("shoulder")
         var side by mutableStateOf("")
         var playing by mutableStateOf(false)
+        // "ask an AI" box
+        var showPrompt by mutableStateOf(false)
+        var aiText by mutableStateOf("")
+        var aiError by mutableStateOf<String?>(null)
+        var aiNotes by mutableStateOf<List<String>>(emptyList())
     }
     class RoutineInfo(val routineId: String?, val thenEditItems: Boolean = false) : Route()
     class RoutineEdit(val routineId: String) : Route() {

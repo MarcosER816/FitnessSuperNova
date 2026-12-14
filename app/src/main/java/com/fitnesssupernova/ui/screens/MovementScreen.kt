@@ -28,10 +28,18 @@ import androidx.compose.ui.unit.dp
 import com.fitnesssupernova.anim.Baked
 import com.fitnesssupernova.anim.Baker
 import com.fitnesssupernova.anim.MotionStore
+import com.fitnesssupernova.anim.MovementGuide
 import com.fitnesssupernova.anim.Presets
 import com.fitnesssupernova.anim.Props
 import com.fitnesssupernova.anim.Skeleton
 import com.fitnesssupernova.data.Movement
+import com.fitnesssupernova.data.Transfer
+import androidx.compose.material3.MaterialTheme
+import com.fitnesssupernova.ui.components.Field
+import com.fitnesssupernova.util.copyToClipboard
+import com.fitnesssupernova.util.readClipboard
+import com.fitnesssupernova.util.shareText
+import com.fitnesssupernova.util.toast
 import com.fitnesssupernova.data.SUPPORT_BENCH
 import com.fitnesssupernova.data.SUPPORT_FEET
 import com.fitnesssupernova.data.SUPPORT_FLOOR
@@ -217,6 +225,33 @@ fun MovementScreen(route: Route.ExerciseMovement) {
         }
 
         Dim("Muscles bend with the joints: contracting muscles bulge, stretched ones flatten, and this exercise's working muscles bulge most, and light up, when fully contracted.")
+
+        SectionTitle("Ask an AI to make it")
+        CardBox(Modifier.fillMaxWidth()) {
+            val prompt = remember(ex) { Transfer.movementPrompt(ex) }
+            Dim("The prompt explains to any chat AI how this app's poses, joints, supports, equipment and timing work, with examples. Paste its answer here to load it into the editor, check it with Play, then save.")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Copy prompt", Modifier.weight(1f)) { copyToClipboard(ctx, "Movement prompt", prompt) }
+                SecondaryButton("Share prompt", Modifier.weight(1f)) { shareText(ctx, "Movement prompt", prompt) }
+            }
+            Chip(if (route.showPrompt) "Hide prompt" else "Show prompt", onClick = { route.showPrompt = !route.showPrompt })
+            if (route.showPrompt) Text(prompt, color = p.textDim, style = MaterialTheme.typography.bodySmall)
+            SecondaryButton("Paste from clipboard", Modifier.fillMaxWidth()) {
+                val c = readClipboard(ctx)
+                if (c.isNullOrBlank()) toast(ctx, "Clipboard is empty") else { route.aiText = c; route.aiError = null }
+            }
+            Field("Movement JSON from the AI", route.aiText, { route.aiText = it; route.aiError = null }, singleLine = false, minLines = 4, error = route.aiError)
+            PrimaryButton("Load into the editor", Modifier.fillMaxWidth(), enabled = route.aiText.isNotBlank()) {
+                try {
+                    val c = MovementGuide.check(route.aiText)
+                    load(route, c.movement)
+                    route.sel = 0; route.playing = true
+                    route.aiNotes = c.notes
+                    toast(ctx, "Loaded ${c.movement.keys.size} poses: check it, then save")
+                } catch (e: IllegalArgumentException) { route.aiError = e.message }
+            }
+            if (route.aiNotes.isNotEmpty()) Dim("Fixed while loading: " + route.aiNotes.take(8).joinToString("; ") + if (route.aiNotes.size > 8) "; …" else "")
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ex.movement != null) SecondaryButton("No movement", Modifier.weight(1f)) {

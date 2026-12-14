@@ -99,3 +99,15 @@ While baking, the body is also put in the room:
 Ready-made movements remember their name (`Movement.preset`) and are refreshed when the app's version changes,
 until the user edits them.
 
+
+### Asking an AI for a movement
+
+`MovementGuide` writes the instructions an LLM needs to make a movement: the coordinate conventions, every joint
+with its axes and ranges, the body positions and equipment labels, tempo rules, tips, and worked examples taken
+from the built-in presets. In the movement editor, "Ask an AI to make it" copies or shares a prompt for the
+exercise; paste the answer back and "Load into the editor" previews it before saving. The exercise import prompt
+includes the same guide, so imported exercises can bring their own `movement`.
+
+Whatever the AI writes goes through `MovementGuide.check`: unknown joints and axes are dropped, angles are clipped
+to their ranges, tempo lists are fitted to the number of poses, and unknown supports or equipment are replaced.
+Each fix is listed under the editor so the user can see what changed.
