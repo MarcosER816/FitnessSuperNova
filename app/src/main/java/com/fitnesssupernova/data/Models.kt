@@ -1,0 +1,141 @@
+package com.fitnesssupernova.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class ExType { WEIGHTS, CARDIO }
+
+@Serializable
+data class Exercise(
+    val id: String,
+    val name: String,
+    val desc: String = "",
+    val image: String? = null,
+    val type: ExType = ExType.WEIGHTS,
+    /** muscle id -> share of strain, 0..100 */
+    val strain: Map<String, Int> = emptyMap(),
+    val unilateral: Boolean = false,
+)
+
+@Serializable
+data class SetPlan(val reps: Int = 10, val weight: Double = 0.0)
+
+@Serializable
+data class RoutineItem(
+    val exerciseId: String,
+    val sets: List<SetPlan> = listOf(SetPlan()),
+    val minutes: Double = 20.0,
+    /** mean intensity 1..10 */
+    val intensity: Double = 5.0,
+    /** optional speed; when set it is shown instead of intensity */
+    val kmh: Double? = null,
+)
+
+@Serializable
+data class Routine(
+    val id: String,
+    val title: String,
+    val desc: String = "",
+    val image: String? = null,
+    val items: List<RoutineItem> = emptyList(),
+)
+
+@Serializable
+data class DoneSet(
+    val reps: Int,
+    val weight: Double,
+    /** "L", "R" or null for bilateral */
+    val side: String? = null,
+)
+
+@Serializable
+data class Entry(
+    val exerciseId: String,
+    val planned: RoutineItem,
+    val sets: List<DoneSet> = emptyList(),
+    val minutes: Double = 0.0,
+    val intensity: Double = 0.0,
+    val kmh: Double? = null,
+)
+
+@Serializable
+data class Session(
+    val id: String,
+    val routineId: String? = null,
+    val routineTitle: String = "",
+    val start: Long,
+    val end: Long,
+    val entries: List<Entry> = emptyList(),
+    /** muscle id -> absolute strain */
+    val strain: Map<String, Double> = emptyMap(),
+    /** muscle id -> ratio of strain to the muscle's ideal strain */
+    val load: Map<String, Double> = emptyMap(),
+    /** muscle id -> effective sets */
+    val effSets: Map<String, Double> = emptyMap(),
+)
+
+@Serializable
+data class MuscleRecord(
+    /** ideal strain (100%) */
+    val baseline: Double = 0.0,
+    /** user confirmed failure at least once */
+    val confirmed: Boolean = false,
+    /** recovery: not to be loaded hard before this time */
+    val restUntil: Long = 0,
+    /** moment of the last overload (0 = never) */
+    val overloadAt: Long = 0,
+    val lastTrained: Long = 0,
+    val lastRatio: Double = 0.0,
+)
+
+@Serializable
+enum class Severity(val label: String, val factor: Double) {
+    OK("OK", 1.0), MILD("Mild", 0.9), MODERATE("Moderate", 0.7), SEVERE("Severe", 0.5);
+
+    fun next(): Severity = entries[(ordinal + 1) % entries.size]
+}
+
+@Serializable
+data class Stat(val date: Long, val weight: Double, val height: Double)
+
+@Serializable
+data class AppColors(
+    val background: Long = 0xFF0D0F14,
+    val grey: Long = 0xFF6B7280,
+    val red: Long = 0xFFEF4444,
+    val yellow: Long = 0xFFFACC15,
+    val green: Long = 0xFF22C55E,
+    val blue: Long = 0xFF3B82F6,
+    val purple: Long = 0xFFA855F7,
+    val graph1: Long = 0xFF40C4FF,
+    val graph2: Long = 0xFFFF6E40,
+)
+
+@Serializable
+data class Prefs(
+    val dominantRight: Boolean = true,
+    val weightStep: Double = 2.5,
+    val restTimer: Boolean = true,
+    val colors: AppColors = AppColors(),
+)
+
+const val PLAN_REST = "REST"
+
+@Serializable
+data class AppData(
+    val version: Int = 1,
+    val exercises: List<Exercise> = emptyList(),
+    val routines: List<Routine> = emptyList(),
+    val sessions: List<Session> = emptyList(),
+    val muscles: Map<String, MuscleRecord> = emptyMap(),
+    val injuries: Map<String, Severity> = emptyMap(),
+    val stats: List<Stat> = emptyList(),
+    val prefs: Prefs = Prefs(),
+    /** 7 entries Monday..Sunday: null = empty, PLAN_REST, or a routine id */
+    val weekPlan: List<String?> = List(7) { null },
+) {
+    fun exercise(id: String) = exercises.firstOrNull { it.id == id }
+    fun routine(id: String) = routines.firstOrNull { it.id == id }
+    fun injury(muscleId: String) = injuries[muscleId] ?: Severity.OK
+    val bodyMass: Double get() = stats.maxByOrNull { it.date }?.weight ?: 75.0
+}

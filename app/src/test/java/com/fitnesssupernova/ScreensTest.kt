@@ -1,0 +1,159 @@
+package com.fitnesssupernova
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import com.fitnesssupernova.data.AppData
+import com.fitnesssupernova.data.DoneSet
+import com.fitnesssupernova.data.Entry
+import com.fitnesssupernova.data.PLAN_REST
+import com.fitnesssupernova.data.Repository
+import com.fitnesssupernova.data.Session
+import com.fitnesssupernova.data.Severity
+import com.fitnesssupernova.data.Stat
+import com.fitnesssupernova.engine.DAY
+import com.fitnesssupernova.engine.Engine
+import com.fitnesssupernova.gl.Body3DConfig
+import com.fitnesssupernova.ui.App
+import com.fitnesssupernova.ui.AppState
+import com.fitnesssupernova.ui.Route
+import com.fitnesssupernova.ui.Tab
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * Drives the whole UI on the JVM: composes every screen and runs workouts end to end through
+ * play mode and the summary. Set SCREENSHOT_DIR (and add @GraphicsMode(NATIVE), which needs
+ * Robolectric's nativeruntime-dist-compat) to also write PNGs.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w400dp-h1300dp-xhdpi")
+class ScreensTest {
+    @get:Rule val rule = createComposeRule()
+    private val outDir = System.getenv("SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val dir = outDir ?: return
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Six weeks of push/pull/legs history so the screens have something to show. */
+    private fun withHistory(d0: AppData): AppData {
+        var d = d0.copy(stats = listOf(Stat(System.currentTimeMillis() - 30 * DAY, 82.0, 180.0), Stat(System.currentTimeMillis() - DAY, 80.5, 180.0)))
+        val now = System.currentTimeMillis()
+        val order = listOf("seed_r_push", "seed_r_pull", "seed_r_legs", "seed_r_cardio")
+        var t = now - 42 * DAY
+        var k = 0
+        while (t < now - DAY) {
+            val r = d.routine(order[k % order.size])!!
+            val bump = (k / 4) * 2.5
+            val entries = r.items.map { item ->
+                val ex = d.exercise(item.exerciseId)!!
+                if (item.sets.isEmpty()) Entry(ex.id, item, minutes = item.minutes + k % 3, intensity = item.intensity, kmh = item.kmh)
+                else Entry(ex.id, item, sets = item.sets.flatMap { s ->
+                    val w = if (s.weight > 0) s.weight + bump else 0.0
+                    if (ex.unilateral) listOf(DoneSet(s.reps, w, "L"), DoneSet(s.reps, w, "R")) else listOf(DoneSet(s.reps, w))
+                })
+            }
+            val draft = Session("h$k", r.id, r.title, t - 3600_000, t, entries)
+            val yes = if (k < 4) Engine.sessionStrain(d, entries).first.keys else emptySet()
+            d = Engine.commit(d, draft, yes, t).data
+            t += 2 * DAY
+            k++
+        }
+        return d.copy(
+            injuries = mapOf("biceps" to Severity.MILD, "hamstrings" to Severity.MODERATE),
+            weekPlan = listOf("seed_r_push", PLAN_REST, "seed_r_pull", null, "seed_r_legs", null, PLAN_REST),
+        )
+    }
+
+    @Test fun allScreens() {
+        Body3DConfig.enabled = false
+        val ctx = RuntimeEnvironment.getApplication()
+        File(ctx.filesDir, "fitnesssupernova.json").delete()
+        val state = AppState(Repository(ctx))
+        state.repo.update { withHistory(it) }
+        rule.setContent { App(state) }
+        val nav = state.nav
+
+        shot("01_progress")
+        nav.push(Route.MuscleDetail("pec_mid")); shot("02_muscle_detail"); nav.pop()
+        nav.push(Route.Today()); shot("03_today"); nav.pop()
+
+        nav.switchTab(Tab.EXERCISES); shot("04_exercises")
+        nav.push(Route.ExerciseDetail("seed_bench")); shot("05_exercise_detail")
+        nav.push(Route.ExerciseMuscles("seed_bench")); shot("06_muscle_editor"); nav.pop(); nav.pop()
+        nav.push(Route.ExerciseInfo(null)); shot("07_exercise_info"); nav.pop()
+        nav.push(Route.ExerciseImport()); shot("08_exercise_import"); nav.pop()
+
+        nav.switchTab(Tab.SETTINGS); shot("09_settings")
+        nav.push(Route.WeeklyPlan()); shot("10_weekly_plan"); nav.pop()
+        nav.push(Route.Injuries()); shot("11_injuries"); nav.pop()
+
+        nav.switchTab(Tab.START); shot("12_start")
+        nav.push(Route.RoutineEdit("seed_r_legs")); shot("13_routine_edit"); nav.pop()
+        nav.push(Route.RoutineImport()); shot("14_routine_import"); nav.pop()
+
+        // a full workout through the UI
+        rule.onNodeWithText("Pull day").performClick()
+        rule.waitForIdle()
+        if (rule.onAllNodesWithText("Start anyway").fetchSemanticsNodes().isNotEmpty()) {
+            shot("15_recovery_dialog")
+            rule.onNodeWithText("Start anyway").performClick()
+        }
+        shot("16_advice")
+        rule.onNodeWithText("Apply and start").performClick()
+        shot("17_play_lift")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Set done").performClick()
+        rule.mainClock.advanceTimeBy(1500)
+        shot("18_play_rest")
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("Skip rest").performClick()
+        rule.onNodeWithText("Set done").performClick(); rule.onNodeWithText("Skip rest").performClick()
+        rule.onNodeWithText("Set done").performClick()
+        shot("19_add_set")
+        rule.onNodeWithText("No, next exercise").performClick()
+        rule.onNodeWithText("Skip rest").performClick()
+        rule.onNodeWithText("Set done").performClick()
+        rule.onNodeWithText("End").performClick()
+        shot("20_end_confirm")
+        rule.onNodeWithText("End routine").performClick()
+        shot("21_summary")
+        rule.onNodeWithText("Next: failure check").performClick()
+        shot("22_failure_check")
+        rule.onNodeWithText("Yes").performClick()
+        rule.onNodeWithText("Skip the rest").performClick()
+        rule.waitForIdle()
+        shot("23_heads_up")
+        val before = state.repo.value.sessions.size
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+        assertTrue(state.repo.value.sessions.last().routineTitle == "Pull day")
+        assertTrue(before >= 1 && nav.tab == Tab.PROGRESS)
+
+        // cardio runner
+        nav.switchTab(Tab.START)
+        rule.onNodeWithText("Easy cardio").performClick()
+        rule.waitForIdle()
+        if (rule.onAllNodesWithText("Start anyway").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithText("Start anyway").performClick()
+        rule.onNodeWithText("Ignore and start").performClick()
+        shot("24_play_cardio")
+        rule.onNodeWithText("End").performClick()
+        rule.onNodeWithText("End routine").performClick()
+        rule.waitForIdle()
+    }
+}
