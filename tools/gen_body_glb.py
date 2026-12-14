@@ -10,11 +10,16 @@ Writes
       hidden, so deep muscles show): POSITION/NORMAL, COLOR_0 (rgb base, a = ambient occlusion)
       and _MUSC (x = catalogue index or 255, y = how much the vertex is muscle 0..255).
       Deep-layer attributes are _POSITION_DEEP, _NORMAL_DEEP, _COLOR_DEEP, _MUSC_DEEP.
+      Skinning (shared by both variants): JOINTS_0 / WEIGHTS_0, four bones per vertex.
+      Muscle bulge: _BULGE (xyz = rest-pose push direction × amount / BULGE_SCALE) and _BULGE_N
+      (normal tilt / BULGE_N_SCALE), with _BULGE_DEEP / _BULGE_N_DEEP for the deep layer.
+  app/src/main/java/com/fitnesssupernova/anim/Skeleton.kt   bones, joint axes and limits, and the
+      reference's muscle shortening formulas, used by the app to pose and bake exercise movements.
   app/src/main/java/com/fitnesssupernova/data/MuscleCatalog.kt   the catalogue (names, groups,
       what each muscle does, attachments, how to train it, aliases, fitted ellipsoid parts,
       deep flags) in the same order as the _MUSC indices.
 """
-import json, math, os, struct, sys
+import json, math, os, re, struct, sys
 import numpy as np
 from scipy.spatial import cKDTree
 import pyfqmr
@@ -53,7 +58,9 @@ def load(d):
     meta = json.load(open(os.path.join(d, "meta.json")))
     r = lambda n, c: np.fromfile(os.path.join(d, n + ".bin"), np.float32).reshape(-1, c)
     I = np.fromfile(os.path.join(d, "I.bin"), np.uint32).reshape(-1, 3)
-    V = {v: {k: r(f"{v}_{k}", c) for k, c in (("P", 3), ("N", 3), ("C", 4), ("D", 4), ("Id", 1))} for v in ("S", "Dp")}
+    V = {v: {k: r(f"{v}_{k}", c) for k, c in (("P", 3), ("N", 3), ("C", 4), ("D", 4), ("Id", 1), ("G4", 4), ("Gr", 3))}
+         for v in ("S", "Dp")}
+    V["BJ"] = r("BJ", 4); V["BW"] = r("BW", 4)
     return meta, I, V
 
 
@@ -136,6 +143,27 @@ def bake_variant(V, keys, cat, near):
     return P, N, (col * 255).round().astype(np.uint8), mus
 
 
+BULGE_SCALE = 0.04
+BULGE_N_SCALE = 4.0
+
+
+def bulge(V, near):
+    g = V["G4"][near]
+    b = np.clip(g[:, :3] * g[:, 3:4] / BULGE_SCALE, -1, 1)
+    n = np.clip(V["Gr"][near] / BULGE_N_SCALE, -1, 1)
+    q = lambda a: np.concatenate([(a * 32767).round().astype(np.int16), np.zeros((len(a), 1), np.int16)], 1)
+    return q(b), q(n)
+
+
+def skin(V, near):
+    j = V["BJ"][near].round().astype(np.uint8)
+    w = V["BW"][near]
+    w = w / w.sum(1, keepdims=True)
+    wq = np.floor(w * 255).astype(np.int32)
+    wq[np.arange(len(w)), np.argmax(w, 1)] += 255 - wq.sum(1)  # rounding remainder to the biggest weight
+    return j, wq.astype(np.uint8)
+
+
 def chunks(I, n_vert, limit=65000):
     out, cur, remap = [], [], {}
     for tri in I:
@@ -174,12 +202,13 @@ def write_glb(path, parts):
     for n, (attrs, idx) in enumerate(parts):
         A = {}
         for name, arr in attrs.items():
+            typ = {2: "VEC2", 3: "VEC3", 4: "VEC4"}[arr.shape[1]]
             if arr.dtype == np.float32:
-                A[name] = acc(arr, 5126, "VEC3", minmax=name.startswith("POSITION"))
-            elif arr.shape[1] == 4:
-                A[name] = acc(arr, 5121, "VEC4", normalized=True)
-            else:
-                A[name] = acc(arr, 5121, "VEC2")
+                A[name] = acc(arr, 5126, typ, minmax=name.startswith("POSITION"))
+            elif arr.dtype == np.int16:
+                A[name] = acc(arr, 5122, typ, normalized=True)
+            else:  # uint8: indices (_MUSC, JOINTS_0) stay integers, the rest are 0..1
+                A[name] = acc(arr, 5121, typ, normalized=name not in ("_MUSC", "_MUSC_DEEP", "JOINTS_0"))
         meshes.append({"name": f"body{n}", "primitives": [{"attributes": A, "indices": acc(idx.astype(np.uint16).reshape(-1), 5123, "SCALAR")}]})
         nodes.append({"name": f"body{n}", "mesh": n})
     while len(bin_data) % 4:
@@ -275,6 +304,59 @@ object MuscleCatalog {{
     open(path, "w").write(src)
 
 
+def kotlin_expr(js):
+    """the reference's small JS length formulas → Kotlin"""
+    e = js.replace("Math.min", "min").replace("Math.max", "max").replace("Math.abs", "abs")
+    e = re.sub(r"\b([gc])\('(\w+)','(\w)'\)", r'\1("\2", "\3")', e)
+    e = re.sub(r"(?<![\w.])(\d+\.\d*|\.\d+|\d+)(?![\w.])", lambda m: repr(float(m.group(1))), e)
+    return e
+
+
+def muscle_formulas(cat):
+    html = open(os.path.join(os.path.dirname(__file__), "muscle_reference.html"), encoding="utf8").read()
+    block = html[html.index("const MR={") + len("const MR={"): html.index("};\nconst MSF")]
+    out = {}
+    for m in re.finditer(r"(\w+):(?:\(g,c\)|g)=>(.*?)(?=,\s*\w+:(?:\(g,c\)|g)=>|$)", block, re.S):
+        out[m.group(1)] = kotlin_expr(m.group(2).strip().rstrip(","))
+    missing = [k for k in out if k not in cat]
+    assert not missing, missing
+    return out
+
+
+def write_skeleton(path, skel, cat):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    v3 = lambda p: "null" if p is None else "floatArrayOf(" + ", ".join(f"{x}f" for x in p) + ")"
+    L = ["package com.fitnesssupernova.anim", "", "import kotlin.math.abs", "import kotlin.math.max", "import kotlin.math.min", "",
+         "// GENERATED by tools/gen_body_glb.py from tools/muscle_reference.html — do not edit by hand.", "",
+         "/** One degree of freedom of a joint: axis, label, range in degrees and sign ('s' = side sign, '-s' = minus). */",
+         "class Dof(val axis: Char, val label: String, val min: Float, val max: Float, val sign: String)", "",
+         "class JointType(val dofs: List<Dof>)", "",
+         "/** p = pivot (rest pose); end = where the bone ends; src = takes its rotation from that bone (spine segments). */",
+         "class Bone(val key: String, val name: String, val type: String, val side: Int, val p: FloatArray, val parent: Int,",
+         "           val end: FloatArray?, val src: String, val div: Int)", "",
+         "object Skeleton {",
+         "    val joints: Map<String, JointType> = mapOf("]
+    for k, jt in skel["joints"].items():
+        dofs = ", ".join(f'Dof(\'{d[0]}\', {kstr(d[1])}, {float(d[2])}f, {float(d[3])}f, "{d[4]}")' for d in jt["d"])
+        L.append(f'        "{k}" to JointType(listOf({dofs})),')
+    L += ["    )", "", "    val bones: List<Bone> = listOf("]
+    for b in skel["bones"]:
+        L.append(f'        Bone("{b["k"]}", {kstr(b["n"])}, "{b["t"]}", {int(b["sx"])}, {v3(b["p"])}, {b["par"]}, {v3(b["end"])}, "{b["src"]}", {b["div"]}),')
+    L += ["    )", "    val index: Map<String, Int> = bones.withIndex().associate { it.value.key to it.index }", "}", "",
+          "/** joint angle lookup: (bone key without side, axis) → degrees */",
+          "typealias Angle = (String, String) -> Double", "",
+          "/**",
+          " * How much each muscle is shortened (+) or stretched (−) by the joint angles: g reads this side's",
+          " * joints, c the centre (spine, neck). From the reference's MR table.",
+          " */",
+          "object MuscleLength {",
+          "    val formulas: Map<String, (Angle, Angle) -> Double> = mapOf("]
+    for k, e in muscle_formulas(cat).items():
+        L.append(f'        "{k}" to {{ g, c -> {e} }},')
+    L += ["    )", "}", ""]
+    open(path, "w").write("@file:Suppress(\"UNUSED_ANONYMOUS_PARAMETER\")\n\n" + "\n".join(L))
+
+
 def main():
     d = sys.argv[1]
     meta, I, V = load(d)
@@ -290,14 +372,21 @@ def main():
     n = np.cross(sP[tri[:, 1]] - sP[tri[:, 0]], sP[tri[:, 2]] - sP[tri[:, 0]])
     flip = (n * (sN[tri[:, 0]] + sN[tri[:, 1]] + sN[tri[:, 2]])).sum(1) < 0
     tri[flip] = tri[flip][:, [0, 2, 1]]
+    J, W = skin(V, near)
+    sB, sBn = bulge(V["S"], near)
+    dB, dBn = bulge(V["Dp"], near)
     parts = []
     for faces, remap in chunks(tri, len(sP)):
         order = np.array(sorted(remap, key=remap.get))
         local = np.array([[remap[v] for v in t] for t in faces], np.uint32)
         parts.append(({"POSITION": sP[order], "NORMAL": sN[order], "COLOR_0": sC[order], "_MUSC": sM[order],
-                       "_POSITION_DEEP": dP[order], "_NORMAL_DEEP": dN[order], "_COLOR_DEEP": dC[order], "_MUSC_DEEP": dM[order]}, local))
+                       "_POSITION_DEEP": dP[order], "_NORMAL_DEEP": dN[order], "_COLOR_DEEP": dC[order], "_MUSC_DEEP": dM[order],
+                       "JOINTS_0": J[order], "WEIGHTS_0": W[order], "_BULGE": sB[order], "_BULGE_N": sBn[order],
+                       "_BULGE_DEEP": dB[order], "_BULGE_N_DEEP": dBn[order]}, local))
     size = write_glb(os.path.join(ROOT, "app/src/main/assets/body.glb"), parts)
     write_catalog(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/data/MuscleCatalog.kt"), muscles)
+    write_skeleton(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/anim/Skeleton.kt"),
+                   json.load(open(os.path.join(d, "skeleton.json"))), cat)
     print(f"body.glb: {len(sP)} vertices, {len(tri)} triangles, {len(parts)} chunks, {size / 1e6:.1f} MB; {len(muscles)} muscles "
           f"({sum(m['deep'] for m in muscles)} deep)")
 

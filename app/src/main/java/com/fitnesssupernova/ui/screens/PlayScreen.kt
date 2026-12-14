@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +95,9 @@ fun PlayScreen() {
             modifier = Modifier.fillMaxWidth().height(6.dp), color = p.accent, trackColor = p.surfaceHigh, strokeCap = StrokeCap.Round,
         )
         Text(ex.name, color = p.text, style = MaterialTheme.typography.headlineMedium)
+        if (ex.movement != null && (w.phase is Phase.Lift || w.phase is Phase.Cardio)) {
+            MovementView(ex, Modifier.fillMaxWidth().height(220.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
+        }
         AnimatedContent(
             targetState = w.phase,
             contentKey = { it::class.simpleName + (it as? Phase.Lift)?.let { l -> "${l.set}${l.side}" }.orEmpty() + w.index },

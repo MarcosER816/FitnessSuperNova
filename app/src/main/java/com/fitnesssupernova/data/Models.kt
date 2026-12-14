@@ -15,6 +15,20 @@ data class Exercise(
     /** muscle id -> share of strain, 0..100 */
     val strain: Map<String, Int> = emptyMap(),
     val unilateral: Boolean = false,
+    /** how the exercise moves, shown on the 3D body (baked once per change, see anim/Motion.kt) */
+    val movement: Movement? = null,
+)
+
+/**
+ * An exercise movement: poses the body loops through, cosine-eased from one to the next.
+ * Each pose maps a joint ("elbow" = both sides) or one side ("elbowL", "elbowR") to axis → degrees,
+ * using the joints and ranges of anim/Skeleton.kt.
+ */
+@Serializable
+data class Movement(
+    val keys: List<Map<String, Map<String, Float>>> = emptyList(),
+    /** one full loop */
+    val seconds: Float = 2.4f,
 )
 
 @Serializable

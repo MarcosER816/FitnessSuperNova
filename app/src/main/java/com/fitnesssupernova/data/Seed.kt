@@ -64,5 +64,10 @@ object Seed {
             RoutineItem("seed_run", sets = emptyList(), minutes = 25.0, intensity = 5.0, kmh = 9.0), lift("seed_crunch", 15, 20.0))),
     )
 
-    fun initial() = AppData(exercises = exercises, routines = routines)
+    /** starter exercises with their movements */
+    fun withMovements(list: List<Exercise>) = list.map { e ->
+        if (e.movement != null) e else e.copy(movement = com.fitnesssupernova.anim.Presets.forSeed[e.id]?.let { com.fitnesssupernova.anim.Presets.all[it] })
+    }
+
+    fun initial() = AppData(exercises = withMovements(exercises), routines = routines)
 }

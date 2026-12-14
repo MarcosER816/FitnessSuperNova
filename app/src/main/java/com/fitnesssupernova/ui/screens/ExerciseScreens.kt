@@ -146,6 +146,10 @@ fun ExerciseDetailScreen(exerciseId: String) {
             if (ex.unilateral) Chip("Unilateral", selected = true, color = p.accent2)
         }
         if (ex.desc.isNotBlank()) Text(ex.desc, color = p.text, style = MaterialTheme.typography.bodyMedium)
+        if (ex.movement != null) Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(20.dp))) {
+            MovementView(ex, Modifier.fillMaxWidth().height(300.dp))
+            Chip("Edit movement", modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) { app.nav.push(Route.ExerciseMovement(ex.id)) }
+        } else SecondaryButton("Add a movement (3D animation)", Modifier.fillMaxWidth()) { app.nav.push(Route.ExerciseMovement(ex.id)) }
         RangeChips(range) { range = it }
         val from = now - range.days * DAY
         val entries = { ss: List<com.fitnesssupernova.data.Session> -> ss.flatMap { s -> s.entries.filter { it.exerciseId == ex.id } } }
@@ -189,7 +193,7 @@ fun ExerciseDetailScreen(exerciseId: String) {
     if (confirmDelete) ConfirmDialog(
         "Delete \"${ex.name}\"?",
         "It will be removed from every routine. Past sessions keep their history.",
-        onConfirm = { confirmDelete = false; app.nav.pop(); app.repo.deleteExercise(ex.id) },
+        onConfirm = { confirmDelete = false; app.nav.pop(); app.repo.deleteExercise(ex.id); com.fitnesssupernova.anim.MotionStore.delete(ctx, ex.id) },
         onDismiss = { confirmDelete = false },
     )
 }

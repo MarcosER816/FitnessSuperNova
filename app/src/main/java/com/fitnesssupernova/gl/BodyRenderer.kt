@@ -5,6 +5,8 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.SystemClock
+import com.fitnesssupernova.anim.Baked
+import com.fitnesssupernova.anim.Poser
 import com.fitnesssupernova.data.Muscle
 import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.data.MuscleGroup
@@ -32,6 +34,8 @@ data class BodyProps(
     val dimOthers: Boolean = false,
     /** show the deep layer: muscles that cover others are peeled away */
     val deep: Boolean = false,
+    /** a baked exercise movement to play in a loop (or one still pose); null = standing */
+    val motion: Baked? = null,
 )
 
 /** Muscle positions for the camera, from the catalogue's fitted ellipsoids. */
@@ -93,12 +97,22 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private val viewM = FloatArray(16)
     private val vp = FloatArray(16)
     private val musColors = FloatArray(NK * 4)
+    private var skin = false
+    private val boneRows = FloatArray(Poser.NB * 12)
+    private val bulge = FloatArray(NMS * 4)
+    private var playing: Baked? = null
+    private var playStart = 0L
     @Volatile private var width = 1
     @Volatile private var height = 1
 
-    private class GpuChunk(val buffers: Map<String, Int>, val ibo: Int, val count: Int)
+    private class Buf(val vbo: Int, val size: Int, val type: Int, val normalized: Boolean)
+    private class GpuChunk(val buffers: Map<String, Buf>, val ibo: Int, val count: Int)
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        // skinning needs ~190 vertex uniform vectors (every GLES 3 phone has 256); otherwise the body stands still
+        val max = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_MAX_VERTEX_UNIFORM_VECTORS, max, 0)
+        skin = max[0] >= Poser.NB * 3 + NMS + NK + 8
         program = buildProgram(asset("shaders/body.vert"), asset("shaders/body.frag"))
         chunks = Glb.load(context).map { upload(it) }
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -157,27 +171,32 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
         GLES20.glUniform3f(GLES20.glGetUniformLocation(program, "uTissue"), tissue, tissue, tissue)
         GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uMus"), NK, musColors, 0)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uDesat"), if (p.deep) 0.75f else 0f)
+        val motion = p.motion
+        if (skin) {
+            if (motion !== playing) { playing = motion; playStart = SystemClock.uptimeMillis() }
+            if (motion != null) motion.sample((SystemClock.uptimeMillis() - playStart) / 1000.0, boneRows, bulge)
+            else { boneRows.fill(0f); for (b in 0 until Poser.NB) { boneRows[b * 12] = 1f; boneRows[b * 12 + 5] = 1f; boneRows[b * 12 + 10] = 1f }; bulge.fill(0f) }
+            GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uB"), Poser.NB * 3, boneRows, 0)
+            GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uMs"), NMS, bulge, 0)
+        }
 
         val keys = if (p.deep) DEEP_KEYS else SURFACE_KEYS
         for (c in chunks) {
-            for (a in 0 until 4) {
+            for (a in ATTR_NAMES.indices) {
                 val loc = GLES20.glGetAttribLocation(program, ATTR_NAMES[a])
-                val vbo = c.buffers[keys[a]] ?: continue
+                val b = c.buffers[keys[a]] ?: continue
                 if (loc < 0) continue
-                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, b.vbo)
                 GLES20.glEnableVertexAttribArray(loc)
-                when (a) {
-                    0, 1 -> GLES20.glVertexAttribPointer(loc, 3, GLES20.GL_FLOAT, false, 12, 0)
-                    2 -> GLES20.glVertexAttribPointer(loc, 4, GLES20.GL_UNSIGNED_BYTE, true, 4, 0)
-                    else -> GLES20.glVertexAttribPointer(loc, 2, GLES20.GL_UNSIGNED_BYTE, false, 2, 0)
-                }
+                // glTF component types use the GL constants (FLOAT, UNSIGNED_BYTE, SHORT)
+                GLES20.glVertexAttribPointer(loc, b.size, b.type, b.normalized, 0, 0)
             }
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, c.ibo)
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, c.count, GLES20.GL_UNSIGNED_SHORT, 0)
         }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
-        if (animating || p.blink != null) view?.requestRender()
+        if (animating || p.blink != null || (skin && motion != null && motion.frames > 1)) view?.requestRender()
     }
 
     // ---------- camera control (UI thread) ----------
@@ -216,6 +235,7 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
     /** The muscle id under a tap at view coordinates, or null (background, tendon, filtered out). */
     fun pick(x: Float, y: Float, filter: (Muscle) -> Boolean): String? {
+        if (props.motion != null) return null // picking works on the standing body
         val inv = FloatArray(16)
         synchronized(lock) {
             computeMatrices()
@@ -244,12 +264,13 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
         val keys = m.attrs.keys.toList()
         val ids = IntArray(keys.size + 1)
         GLES20.glGenBuffers(ids.size, ids, 0)
-        val map = HashMap<String, Int>()
+        val map = HashMap<String, Buf>()
         keys.forEachIndexed { i, k ->
-            val buf = m.attrs.getValue(k).data.duplicate().also { it.position(0) }
+            val a = m.attrs.getValue(k)
+            val buf = a.data.duplicate().also { it.position(0) }
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[i])
             GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, buf.capacity(), buf, GLES20.GL_STATIC_DRAW)
-            map[k] = ids[i]
+            map[k] = Buf(ids[i], a.size, a.glType, a.normalized)
         }
         val sb = ByteBuffer.allocateDirect(m.indices.size * 2).order(ByteOrder.nativeOrder()).asShortBuffer().put(m.indices).also { it.position(0) }
         val ibo = ids.last()
@@ -263,7 +284,9 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
     private fun buildProgram(vs: String, fs: String): Int {
         fun shader(type: Int, src: String): Int {
             val s = GLES20.glCreateShader(type)
-            GLES20.glShaderSource(s, "#define NK $NK\n$src")
+            val defs = "#define NK $NK\n#define NB ${Poser.NB}\n#define NMS $NMS\n#define BULGE_SCALE 0.04\n#define BULGE_N_SCALE 4.0\n" +
+                if (skin) "#define SKIN\n" else ""
+            GLES20.glShaderSource(s, defs + src)
             GLES20.glCompileShader(s)
             val ok = IntArray(1)
             GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0)
@@ -283,9 +306,11 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
     companion object {
         val NK = MuscleCatalog.muscles.size
-        private val ATTR_NAMES = arrayOf("aPos", "aNor", "aCol", "aMus")
-        private val SURFACE_KEYS = arrayOf("POSITION", "NORMAL", "COLOR_0", "_MUSC")
-        private val DEEP_KEYS = arrayOf("_POSITION_DEEP", "_NORMAL_DEEP", "_COLOR_DEEP", "_MUSC_DEEP")
+        /** bulge uniforms: two sides per muscle, four per vec4 */
+        val NMS = (NK * 2 + 3) / 4
+        private val ATTR_NAMES = arrayOf("aPos", "aNor", "aCol", "aMus", "aJ", "aW", "aBl", "aBn")
+        private val SURFACE_KEYS = arrayOf("POSITION", "NORMAL", "COLOR_0", "_MUSC", "JOINTS_0", "WEIGHTS_0", "_BULGE", "_BULGE_N")
+        private val DEEP_KEYS = arrayOf("_POSITION_DEEP", "_NORMAL_DEEP", "_COLOR_DEEP", "_MUSC_DEEP", "JOINTS_0", "WEIGHTS_0", "_BULGE_DEEP", "_BULGE_N_DEEP")
         private const val DARK = 0xFF15171D.toInt()
 
         /** Colour of one muscle under the given props (blinkK = blink phase 0..1). */

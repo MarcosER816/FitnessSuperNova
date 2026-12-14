@@ -30,6 +30,7 @@ object Transfer {
         put("type", if (e.type == ExType.CARDIO) "Cardio" else "Weights")
         put("unilateral", e.unilateral)
         putJsonObject("muscles") { e.strain.forEach { (m, s) -> put(m, s) } }
+        e.movement?.let { put("movement", AppJson.encodeToJsonElement(Movement.serializer(), it)) }
     })
 
     private fun stripFences(text: String): String {
@@ -82,6 +83,8 @@ object Transfer {
                 id = newId(), name = name.trim(), desc = o.str("description", "desc") ?: "", type = type,
                 strain = strain.mapValues { it.value.coerceIn(0, 100) }.filterValues { it > 0 },
                 unilateral = (o["unilateral"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                // optional 3D movement; a malformed one is dropped rather than failing the import
+                movement = o["movement"]?.let { runCatching { AppJson.decodeFromJsonElement(Movement.serializer(), it) }.getOrNull() },
             )
         }
     }

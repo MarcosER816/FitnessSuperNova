@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -43,6 +45,15 @@ sealed class Route {
         var group by mutableStateOf<MuscleGroup?>(null)
     }
     class ExerciseImport : Route()
+    class ExerciseMovement(val exerciseId: String) : Route() {
+        val keys: SnapshotStateList<Map<String, Map<String, Float>>> = mutableStateListOf()
+        var loaded = false
+        var seconds by mutableFloatStateOf(2.4f)
+        var sel by mutableIntStateOf(0)
+        var joint by mutableStateOf("shoulder")
+        var side by mutableStateOf("")
+        var playing by mutableStateOf(false)
+    }
     class RoutineInfo(val routineId: String?, val thenEditItems: Boolean = false) : Route()
     class RoutineEdit(val routineId: String) : Route() {
         val items: SnapshotStateList<RoutineItem> = mutableStateListOf()

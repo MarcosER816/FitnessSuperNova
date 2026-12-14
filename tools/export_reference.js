@@ -11,9 +11,9 @@ const fs = require('fs'), path = require('path');
   if (!html.includes(hook)) throw new Error('hook not found');
   // after the normal (superficial) surface, also build the "deep layer": every muscle sculpted
   // above layer 1 hidden, so the deep muscles underneath become the visible surface
-  html = html.replace(hook, hook + `{const b=BODY,cp=a=>a.slice();const S={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id)};
-    for(const d of DEF)if(d[1]>=2)hidden.add(d[0]);surface();const Dp={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id)};
-    hidden.clear();surface();window.__EXP={BODY,S,Dp,KEYS,INFO,GROUPS,DEF};}`);
+  html = html.replace(hook, hook + `{const b=BODY,cp=a=>a.slice();const S={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
+    for(const d of DEF)if(d[1]>=2)hidden.add(d[0]);surface();const Dp={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
+    hidden.clear();surface();window.__EXP={BODY,S,Dp,KEYS,INFO,GROUPS,DEF,SKEL:{bones:BONES.map(b=>({k:b.k,n:b.n||'',t:b.t||'',sx:b.sx||0,p:b.p,par:b.par,end:b.end||null,src:b.src||'',div:b.div||1})),joints:JT}};window.__FK=(d,act)=>{ACT=new Set(act||[]);const T=target(d);BONES.forEach((b,i)=>{b.a={x:0,y:0,z:0};Object.assign(b.a,T[i])});poseChanged();const r={bm:Array.from(BM),msf:Array.from(MSF.slice(0,KEYS.length*2)),a:BONES.map(b=>({...b.a}))};ACT=new Set();BONES.forEach(b=>b.a={x:0,y:0,z:0});poseChanged();return r};}`);
   const tmp = path.join(out, 'page.html');
   fs.writeFileSync(tmp, html);
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -28,8 +28,27 @@ const fs = require('fs'), path = require('path');
       defs: e.DEF.map(d => [d[0], d[1], !!d[2].tendon]) };
   });
   fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify(meta));
-  const arrays = [['I', 'e.BODY.I']];
-  for (const v of ['S', 'Dp']) for (const k of ['P', 'N', 'C', 'D', 'Id']) arrays.push([v + '_' + k, 'e.' + v + '.' + k]);
+  // skeleton: bone pivots, parents and joint axes, for posing in the app
+  const skel = await page.evaluate(() => window.__EXP.SKEL);
+  fs.writeFileSync(path.join(out, 'skeleton.json'), JSON.stringify(skel));
+  // reference results of the posing code, to test the app's port against
+  const cases = [
+    [{}, []],
+    [{ hip: { x: 100 }, knee: { x: 115 }, ankle: { x: -28 }, waist: { x: 28 }, shoulder: { x: 85 } }, ['vl', 'vm', 'rf', 'gmax', 'addm', 'erec']],
+    [{ elbow: { x: 130 }, shoulder: { x: 12 }, wrist: { x: 15 } }, ['bic', 'brach', 'brad', 'fcr', 'fds']],
+    [{ shoulder: { x: 122, z: 15 }, elbow: { x: 67 } }, ['dela', 'dell']],
+    [{ shoulder: { z: 90 }, elbow: { x: 15 } }, []],
+    [{ hipL: { x: 24 }, hipR: { x: -24 }, kneeL: { x: 6 }, kneeR: { x: 44 }, shoulderL: { x: -20 }, shoulderR: { x: 20 }, elbow: { x: 20 }, waist: { y: -6 } }, []],
+    [{ waist: { x: 45 }, chest: { x: 30 }, neck: { x: 25, y: 30 } }, ['rect']],
+    [{ hip: { z: -30, y: 20 } }, []],
+    [{ shoulder: { x: 170, z: 170, y: 40 }, girdle: { z: 20, y: -10 } }, []],
+    [{ waist: { x: -20, z: 20, y: 30 }, chest: { y: 28 }, wristL: { z: 30 }, ankleR: { x: 40 } }, []],
+  ];
+  const fk = [];
+  for (const [d, act] of cases) fk.push({ pose: d, act, ...(await page.evaluate(([d, a]) => window.__FK(d, a), [d, act])) });
+  fs.writeFileSync(path.join(out, 'fk_cases.json'), JSON.stringify(fk));
+  const arrays = [['I', 'e.BODY.I'], ['BJ', 'e.BODY.BJ'], ['BW', 'e.BODY.BW']];
+  for (const v of ['S', 'Dp']) for (const k of ['P', 'N', 'C', 'D', 'Id', 'G4', 'Gr']) arrays.push([v + '_' + k, 'e.' + v + '.' + k]);
   for (const [name, expr] of arrays) {
     const b64 = await page.evaluate(expr => {
       const e = window.__EXP; const a = eval(expr);

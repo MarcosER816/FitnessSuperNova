@@ -100,7 +100,8 @@ class ScreensTest {
 
         nav.switchTab(Tab.EXERCISES); shot("04_exercises")
         nav.push(Route.ExerciseDetail("seed_bench")); shot("05_exercise_detail")
-        nav.push(Route.ExerciseMuscles("seed_bench")); shot("06_muscle_editor"); nav.pop(); nav.pop()
+        nav.push(Route.ExerciseMuscles("seed_bench")); shot("06_muscle_editor"); nav.pop()
+        nav.push(Route.ExerciseMovement("seed_bench")); shot("06b_movement_editor"); nav.pop(); nav.pop()
         nav.push(Route.ExerciseInfo(null)); shot("07_exercise_info"); nav.pop()
         nav.push(Route.ExerciseImport()); shot("08_exercise_import"); nav.pop()
 

@@ -26,13 +26,15 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `engine/Planner.kt` | Today ranking (GO/PARTIAL/SKIP, "Better skip"), weekly plan warnings, "Fill empty days" |
 | `gl/` | GLB reader, renderer (per-muscle colours in a uniform array, superficial/deep layer, tap picking by ray–triangle tests, camera fly-to), Compose wrapper |
 | `assets/body.glb`, `assets/shaders/` | The écorché mesh (85k vertices, two variants: superficial and deep layer) and its GLSL ES 1.00 shaders |
+| `anim/` | Exercise movements. `Skeleton.kt` (generated: 22 bones, joint axes and ranges, the reference's muscle shortening formulas), `Pose.kt` (the reference's posing ported to Kotlin: lumbopelvic and shoulder rhythm, range of motion, feet on the floor, legs kept apart, muscle bulge), `Motion.kt` (bakes a movement into frames once and saves it in `files/anim/`; playback only blends stored frames), `Presets.kt` (ready-made movements) |
+| `ui/screens/MovementScreen.kt` | Movement editor: presets, poses, joint sliders, speed, live preview |
 | `ui/Navigation.kt` | Bottom tabs + per-tab stack navigator; routes carry their own editor state |
 | `ui/Workout.kt` | Play-mode state machine (sets, sides, rest, cardio timer, extra sets) |
 | `ui/components/` | Screen, CardBox, Chip, Field, Stepper, LineChart, BarChart, StatBox, buttons, press/entrance animations, haptics |
 | `ui/screens/` | Progress, Exercises, Start/Routines, Advice, Play, Summary, Today, Weekly plan, Injuries, Settings |
-| `tools/export_reference.js` | Runs `tools/muscle_reference.html` in headless Chromium (Playwright) and dumps its mesh, the deep-layer mesh and the muscle info |
+| `tools/export_reference.js` | Runs `tools/muscle_reference.html` in headless Chromium (Playwright) and dumps its mesh, the deep-layer mesh, bone weights, muscle bulge data, the skeleton, the muscle info and reference poses for `PoseTest` |
 | `tools/gen_body_glb.py` | Decimates the export, writes `body.glb` and generates `MuscleCatalog.kt` |
-| `tools/preview_body.js` | Renders `body.glb` with the app's own shaders in headless Chromium (front, back, side, deep layer, focused group) |
+| `tools/preview_body.js` | Renders `body.glb` with the app's own shaders in headless Chromium (front, back, side, deep layer, focused group); with a folder of baked movements (`MotionTest` writes them when `MOTION_DIR` is set) it renders their frames with skinning |
 
 ## Model in short
 
@@ -50,3 +52,13 @@ node tools/export_reference.js /tmp/ref          # ~75 s, needs Playwright + Chr
 python3 tools/gen_body_glb.py /tmp/ref           # needs numpy, scipy, pyfqmr
 node tools/preview_body.js /tmp/preview          # optional: PNGs rendered with the app shaders
 ```
+
+## Exercise movements
+
+Each exercise can have a movement: a loop of poses (joint angles), eased from one to the next. The posing code
+(ported from the reference page and checked against it by `PoseTest`) runs only while a movement is edited and
+once when it is saved: it bakes 20 frames per second of bone matrices and per-muscle bulge (contracting muscles
+bulge, stretched ones flatten, the exercise's working muscles bulge more) into `files/anim/<exercise id>.bin`.
+Playing a movement only blends two stored frames and skins the body on the GPU. Phones whose GPU has fewer than
+~190 vertex uniform vectors show the body standing still.
+

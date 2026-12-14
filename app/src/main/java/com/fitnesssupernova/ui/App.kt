@@ -41,6 +41,7 @@ import com.fitnesssupernova.ui.components.pressable
 import com.fitnesssupernova.ui.screens.AdviceScreen
 import com.fitnesssupernova.ui.screens.ExerciseDetailScreen
 import com.fitnesssupernova.ui.screens.ExerciseImportScreen
+import com.fitnesssupernova.ui.screens.MovementScreen
 import com.fitnesssupernova.ui.screens.ExerciseInfoScreen
 import com.fitnesssupernova.ui.screens.ExerciseMusclesScreen
 import com.fitnesssupernova.ui.screens.ExercisePickerScreen
@@ -140,6 +141,7 @@ private fun RouteContent(route: Route) {
         is Route.ExerciseInfo -> ExerciseInfoScreen(route)
         is Route.ExerciseMuscles -> ExerciseMusclesScreen(route)
         is Route.ExerciseImport -> ExerciseImportScreen()
+        is Route.ExerciseMovement -> MovementScreen(route)
         is Route.ExercisePicker -> ExercisePickerScreen(route)
         is Route.RoutineInfo -> RoutineInfoScreen(route)
         is Route.RoutineEdit -> RoutineEditScreen(route)

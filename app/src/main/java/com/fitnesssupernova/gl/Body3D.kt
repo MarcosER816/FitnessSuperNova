@@ -77,6 +77,8 @@ fun Body3D(
     props: BodyProps,
     modifier: Modifier = Modifier,
     pickFilter: (com.fitnesssupernova.data.Muscle) -> Boolean = { true },
+    /** camera angle around the body on first show (0 = front, 0.6 ≈ three-quarter view) */
+    initialYaw: Float = 0f,
     onTap: (String?) -> Unit = {},
 ) {
     if (!Body3DConfig.enabled) {
@@ -101,7 +103,7 @@ fun Body3D(
             if (!v.focusInit || v.lastFocus != props.focusGroup) {
                 v.renderer.focus(props.focusGroup)
                 // jump straight there on first show
-                if (!v.focusInit) v.renderer.camera.snap()
+                if (!v.focusInit) { v.renderer.camera.gYaw = initialYaw; v.renderer.camera.snap() }
                 v.lastFocus = props.focusGroup
                 v.focusInit = true
             }

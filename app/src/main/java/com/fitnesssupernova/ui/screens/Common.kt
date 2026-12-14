@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitnesssupernova.data.AppData
+import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.engine.DAY
 import com.fitnesssupernova.engine.Engine
@@ -129,3 +130,36 @@ fun RangeChips(range: Range, onChange: (Range) -> Unit) {
 }
 
 fun statuses(d: AppData) = Engine.allStatuses(d)
+
+/** Colour of a muscle by its share of the exercise: blue (small) → purple (the biggest). */
+fun shareColors(p: Palette, ex: Exercise): Map<String, Int> {
+    val mx = (ex.strain.values.maxOrNull() ?: 1).coerceAtLeast(1)
+    return ex.strain.filterValues { it > 0 }.mapValues { (_, v) ->
+        com.fitnesssupernova.gl.BodyRenderer.lerpColor(p.raw.blue.toInt(), p.raw.purple.toInt(), (v.toFloat() / mx).coerceIn(0f, 1f))
+    }
+}
+
+/** The exercise's baked movement: read from storage, or baked once (off the main thread) when missing or out of date. */
+@Composable
+fun rememberMotion(ex: Exercise?): com.fitnesssupernova.anim.Baked? {
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val state = androidx.compose.runtime.produceState<com.fitnesssupernova.anim.Baked?>(null, ex?.id, ex?.movement, ex?.strain) {
+        value = ex?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.fitnesssupernova.anim.MotionStore.get(ctx, it) } }
+    }
+    return state.value
+}
+
+/** The 3D body doing the exercise in a loop, its muscles coloured by share. */
+@Composable
+fun MovementView(ex: Exercise, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val d = appData()
+    val motion = rememberMotion(ex)
+    val colors = remember(ex.strain, p) { shareColors(p, ex) }
+    com.fitnesssupernova.gl.Body3D(
+        props = bodyProps(p, d).copy(colors = colors, dimOthers = true, motion = motion),
+        modifier = modifier,
+        initialYaw = 0.6f,
+    )
+}
+
