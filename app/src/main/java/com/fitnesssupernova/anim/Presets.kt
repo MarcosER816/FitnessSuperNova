@@ -32,7 +32,7 @@ object Presets {
     val all: Map<String, Movement> = linkedMapOf(
         "Bench press" to mv(2.6f,
             pose(onBack, *benchLegs, "shoulder" to j("x" to 88f, "z" to 12f), "elbow" to j("x" to 4f)),
-            pose(onBack, *benchLegs, "shoulder" to j("x" to 18f, "z" to 62f), "elbow" to j("x" to 100f), "girdle" to j("y" to -12f)),
+            pose(onBack, *benchLegs, "shoulder" to j("x" to 18f, "z" to 62f), "elbow" to j("x" to 100f)),
             support = SUPPORT_BENCH, props = listOf("bench", "barbell"), moves = listOf(1.8f, 1f), holds = listOf(.35f, .2f), yaw = .75f),
         "Push-up" to mv(2.4f,
             pose("body" to j("x" to 72f), "shoulder" to j("x" to 45f, "z" to 10f), "elbow" to j("x" to 4f), "ankle" to j("x" to 30f)),
@@ -99,8 +99,7 @@ object Presets {
             props = listOf("cable_high"), moves = listOf(1f, 1.6f), holds = listOf(.1f, .45f), yaw = 1.0f),
         "Cable crossover" to mv(2.6f,
             pose("shoulder" to j("z" to 75f, "x" to 25f), "elbow" to j("x" to 18f), "waist" to j("x" to 12f), "hip" to j("x" to 10f), "knee" to j("x" to 10f)),
-            pose("shoulder" to j("z" to 15f, "x" to 55f), "elbow" to j("x" to 18f), "waist" to j("x" to 12f), "hip" to j("x" to 10f), "knee" to j("x" to 10f),
-                "girdle" to j("y" to 12f)),
+            pose("shoulder" to j("z" to 15f, "x" to 55f), "elbow" to j("x" to 18f), "waist" to j("x" to 12f), "hip" to j("x" to 10f), "knee" to j("x" to 10f)),
             props = listOf("crossover_high"), moves = listOf(1f, 1.6f), holds = listOf(.15f, .4f), yaw = .5f),
         "Cable crunch" to mv(2.4f,
             pose("hip" to j("x" to 10f), "knee" to j("x" to 95f), "ankle" to j("x" to 40f), "shoulder" to j("x" to 150f, "z" to 15f), "elbow" to j("x" to 135f)),

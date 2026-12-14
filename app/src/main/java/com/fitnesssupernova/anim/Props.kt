@@ -158,14 +158,29 @@ object Props {
      * A cable station, pulley at shin height (low) or overhead (high): one column in front of the body
      * with a handle bar between the hands, or ([apart]) a column on each side with a handle per hand (crossover).
      */
-    private fun cables(out: List<Frame>, gl: List<DoubleArray>, gr: List<DoubleArray>, high: Boolean, apart: Boolean) {
-        val n = out.size
+    /**
+     * Where the pulleys are: one in front of the hands ([apart] = false), or one on each side (left hand first).
+     * Also used by the strain model, since the cable pulls the hands toward them.
+     */
+    fun pulleys(gl: List<DoubleArray>, gr: List<DoubleArray>, high: Boolean, apart: Boolean): List<DoubleArray> {
+        val n = gl.size
         val py = if (high) 2.15 else .32
-        if (!apart) {
+        return if (!apart) {
             val mids = (0 until n).map { mid(gl[it], gr[it]) }
             val z = if (high) mids.sumOf { it[2] } / n + .3 else mids.maxOf { it[2] } + .45
-            val x = mids.sumOf { it[0] } / n
-            val pulley = doubleArrayOf(x, py, z)
+            listOf(doubleArrayOf(mids.sumOf { it[0] } / n, py, z))
+        } else {
+            val z = (0 until n).sumOf { (gl[it][2] + gr[it][2]) / 2 } / n - .1
+            listOf(doubleArrayOf(1.0, py, z), doubleArrayOf(-1.0, py, z))
+        }
+    }
+
+    private fun cables(out: List<Frame>, gl: List<DoubleArray>, gr: List<DoubleArray>, high: Boolean, apart: Boolean) {
+        val n = out.size
+        val ps = pulleys(gl, gr, high, apart)
+        if (!apart) {
+            val mids = (0 until n).map { mid(gl[it], gr[it]) }
+            val pulley = ps[0]; val x = pulley[0]; val z = pulley[2]
             out.forEachIndexed { i, f ->
                 column(f, x, z + .08, pulley, doubleArrayOf(1.0, 0.0, 0.0))
                 f.cylBetween(CABLE, pulley, mids[i], .006)
@@ -174,11 +189,10 @@ object Props {
                 else f.cyl(STEEL, mids[i], doubleArrayOf(1.0, 0.0, 0.0), .16, .013)
             }
         } else {
-            val z = (0 until n).sumOf { (gl[it][2] + gr[it][2]) / 2 } / n - .1
             out.forEachIndexed { i, f ->
-                for ((s, g) in listOf(1.0 to gl[i], -1.0 to gr[i])) {
-                    val pulley = doubleArrayOf(s * 1.0, py, z)
-                    column(f, s * 1.08, z, pulley, doubleArrayOf(0.0, 0.0, 1.0))
+                for ((k, g) in listOf(0 to gl[i], 1 to gr[i])) {
+                    val pulley = ps[k]
+                    column(f, pulley[0] * 1.08, pulley[2], pulley, doubleArrayOf(0.0, 0.0, 1.0))
                     f.cylBetween(CABLE, pulley, g, .006)
                     f.cyl(STEEL, g, doubleArrayOf(0.0, 1.0, 0.0), .13, .014)
                 }

@@ -128,6 +128,16 @@ fun SettingsHome() {
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
             }
         }
+        CardBox(Modifier.fillMaxWidth().entrance(2)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Strain from movements", color = p.text, style = MaterialTheme.typography.titleMedium)
+                    Dim("Exercises with a 3D movement work out each muscle's strain from the weight, how far it moves and which muscles shorten or lengthen. Off: reps × weight × the exercise's shares.")
+                }
+                Switch(prefs.movementStrain, { haptic(false); app.repo.setPrefs(prefs.copy(movementStrain = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
+            }
+        }
         NavRow(Icons.Filled.CalendarMonth, "Weekly routine", "Plan each day and check recovery conflicts", 3) { app.nav.push(Route.WeeklyPlan()) }
         NavRow(Icons.Filled.Healing, "Injuries", "Mark injured muscles on the body", 4) { app.nav.push(Route.Injuries()) }
 

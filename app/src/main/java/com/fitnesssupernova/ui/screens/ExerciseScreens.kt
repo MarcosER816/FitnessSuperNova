@@ -150,6 +150,7 @@ fun ExerciseDetailScreen(exerciseId: String) {
             MovementView(ex, Modifier.fillMaxWidth().height(300.dp))
             Chip("Edit movement", modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) { app.nav.push(Route.ExerciseMovement(ex.id)) }
         } else SecondaryButton("Add a movement (3D animation)", Modifier.fillMaxWidth()) { app.nav.push(Route.ExerciseMovement(ex.id)) }
+        StrainFromMovementCard(ex)
         RangeChips(range) { range = it }
         val from = now - range.days * DAY
         val entries = { ss: List<com.fitnesssupernova.data.Session> -> ss.flatMap { s -> s.entries.filter { it.exerciseId == ex.id } } }

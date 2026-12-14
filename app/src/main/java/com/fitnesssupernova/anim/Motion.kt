@@ -115,11 +115,23 @@ object Baker {
 
     fun frameCount(m: Movement) = if (m.keys.size <= 1) 1 else (m.loopSeconds * Baked.FPS).roundToInt().coerceAtLeast(2)
 
-    fun bake(m: Movement, act: Map<String, Double>): Baked {
+    /** A movement posed and placed in the room, frame by frame (shared by baking and the strain model). */
+    class Frames(
+        val dt: Double, val placed: List<Array<DoubleArray>>, val lengths: List<DoubleArray>, val barY: Double,
+        val defs: List<PoseDef>, val angles: List<Array<Angles>>,
+    )
+
+    /** Poses given joint angles and puts the body in the room the way [frames] does (for one frame). */
+    fun stage(m: Movement, def: PoseDef, angles: Array<Angles>, barY: Double): Array<DoubleArray> {
+        val ms = Poser.solve(angles)
+        val t = if (m.support == SUPPORT_FEET && def["body"] == null) Stage.flatFeet(Stage.balance(ms), angles) else Stage.tilt(ms, def)
+        return Stage.place(t, m.support, barY)
+    }
+
+    fun frames(m: Movement): Frames {
         val frames = frameCount(m)
-        val nb = Poser.NB; val nk = Poser.NK; val nm = nk * 2
         val dt = m.loopSeconds.toDouble() / frames
-        // 1. pose every frame, tilt it as a whole
+        // 1. pose every frame; standing: keep balance with flat feet, otherwise tilt as a whole
         val defs = List(frames) { poseAt(m, it * dt) }
         val posed = defs.map { Poser.pose(it) }
         val tilted = posed.indices.map {
@@ -129,9 +141,16 @@ object Baker {
         // 2. rest it on its support (hanging: one bar height that keeps the feet up all the way)
         val barY = if (m.support == SUPPORT_HANG) Stage.barHeight(tilted) else Stage.BAR_MIN
         val placed = tilted.map { Stage.place(it, m.support, barY) }
+        return Frames(dt, placed, posed.map { Poser.lengths(it.angles) }, barY, defs, posed.map { it.angles })
+    }
+
+    fun bake(m: Movement, act: Map<String, Double>): Baked {
+        val fr = frames(m)
+        val frames = fr.placed.size
+        val nb = Poser.NB; val nk = Poser.NK; val nm = nk * 2
+        val placed = fr.placed; val len = fr.lengths; val barY = fr.barY
         // 3. muscles: shape from the joint angles; the working muscles' effort follows the rep,
         //    strongest where each one is shortest (fully contracted), easing off where it is stretched
-        val len = posed.map { Poser.lengths(it.angles) }
         val actK = DoubleArray(nm) { k -> act[MuscleCatalog.muscles[k % nk].id] ?: 0.0 }
         val lo = DoubleArray(nm) { k -> len.minOf { it[k] } }
         val hi = DoubleArray(nm) { k -> len.maxOf { it[k] } }

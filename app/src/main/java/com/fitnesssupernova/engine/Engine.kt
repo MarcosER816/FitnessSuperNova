@@ -47,7 +47,8 @@ data class Alert(val muscleId: String?, val text: String, val severe: Boolean = 
 /**
  * The recovery and strain model.
  *
- * - Strain of a set = reps × weight × share (bodyweight sets use 60 % of body mass).
+ * - Strain of a set = reps × weight × share (bodyweight sets use 60 % of body mass), or, for exercises with a
+ *   movement, the work it takes split between the muscles by how they shorten and lengthen (MovementStrain).
  * - Cardio strain = minutes × intensity × 3 × share.
  * - Unilateral work: the two sides are averaged.
  * - Ratio = session strain / the muscle's ideal strain (baseline). Target band 100–120 %.
@@ -157,12 +158,31 @@ object Engine {
         return ex.strain.filter { (_, s) -> s >= 3 && s >= HELPER_K * mx }.keys
     }
 
-    fun entryStrain(e: Entry, ex: Exercise, bodyMass: Double): Map<String, Double> {
+    fun entryStrain(e: Entry, ex: Exercise, bodyMass: Double, fromMovement: Boolean = false): Map<String, Double> {
         val out = HashMap<String, Double>()
         if (ex.type == ExType.CARDIO) {
             val base = e.minutes * cardioIntensity(e.intensity, e.kmh) * 3.0
             ex.strain.forEach { (m, s) -> out[m] = base * s / 100.0 }
             return out
+        }
+        val prof = if (fromMovement) ex.movement?.let { MovementStrain.profile(it) } else null
+        if (prof != null) {
+            val l = HashMap<String, Double>(); val r = HashMap<String, Double>()
+            var used = false
+            for (set in e.sets) {
+                val rep = prof.perRep(set.weight, bodyMass, ex.unilateral)
+                val simple = set.reps * (if (set.weight <= 0) BODYWEIGHT_SHARE * bodyMass else set.weight)
+                // a movement that does (almost) no work, like a plank or a hold, keeps the simple model
+                val per = if (rep.values.sum() * set.reps >= .1 * simple) { used = true; rep.mapValues { it.value * set.reps } }
+                else ex.strain.mapValues { simple * it.value / 100.0 }
+                if (!ex.unilateral || set.side != "R") per.forEach { (m, v) -> l[m] = (l[m] ?: 0.0) + v }
+                if (ex.unilateral && set.side != "L") per.forEach { (m, v) -> r[m] = (r[m] ?: 0.0) + v }
+            }
+            if (used) {
+                if (!ex.unilateral) return l
+                (l.keys + r.keys).forEach { m -> out[m] = ((l[m] ?: 0.0) + (r[m] ?: 0.0)) / 2.0 }
+                return out
+            }
         }
         fun setLoad(reps: Int, w: Double) = reps * (if (w <= 0) BODYWEIGHT_SHARE * bodyMass else w)
         val total = if (ex.unilateral) {
@@ -206,7 +226,7 @@ object Engine {
         val sets = HashMap<String, Double>()
         entries.forEach { e ->
             val ex = d.exercise(e.exerciseId) ?: return@forEach
-            entryStrain(e, ex, d.bodyMass).forEach { (m, v) -> strain[m] = (strain[m] ?: 0.0) + v }
+            entryStrain(e, ex, d.bodyMass, d.prefs.movementStrain).forEach { (m, v) -> strain[m] = (strain[m] ?: 0.0) + v }
             entryEffSets(e, ex).forEach { (m, v) -> sets[m] = (sets[m] ?: 0.0) + v }
         }
         return strain.filterValues { it > 0 } to sets

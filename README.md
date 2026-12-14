@@ -38,12 +38,33 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 
 ## Model in short
 
-- **Strain** of a set = reps × weight × muscle share. Bodyweight sets (0 kg) use 60 % of the latest body mass. Cardio = minutes × intensity × 3. Unilateral sides are averaged.
+- **Strain** of a set = reps × weight × muscle share, or, for exercises with a movement (Settings → Strain from movements, on by default), the work the movement does split between the muscles (see "Strain from movements" below). Bodyweight sets (0 kg) use 60 % of the latest body mass. Cardio = minutes × intensity × 3. Unilateral sides are averaged.
 - **Ratio** = session strain ÷ the muscle's ideal strain. The first "Yes, I reached failure" sets the ideal to that session's strain. Until then the ideal is only an estimate and the app never reports an overload.
 - **Levels:** Grey (no data), Red (< 60 % of the band, or untrained for more than 14 days), Yellow, Green, Blue (in the 100–120 % band, with a warning near the top), Purple (above the band, resting, or injured).
 - **Overload:** 7 days of rest. The band then starts at 80 % and recovers to 100 % over 21 days.
 - **Recovery:** 48 h after a hard session, 72 h above about 7 effective sets, 96 h above about 12.
 - **Effective sets:** a set counts 1 for the main muscles (share at least 35 % of the exercise's biggest share) and 0.5 for helpers (15–35 %) (Pelland 2024). Shares are relative because one movement spreads over several heads, e.g. the four quadriceps in a squat. The weekly target is 10–20 sets (Schoenfeld 2017).
+
+## Strain from movements
+
+`engine/MovementStrain.kt` turns an exercise's movement and the weight into strain per muscle, with the same
+muscle-length model that makes the muscles bulge:
+
+1. The movement is posed frame by frame, in the room (balance, support, equipment).
+2. Each frame step does work: the weight rising (barbell, dumbbells, bar on the back), or a cable pulled away from
+   its pulley, plus the body's own segments rising (a squat, push-up or pull-up lifts the body). Weight and body
+   are added up, so a cable can counter the body's weight.
+3. Virtual work, joint by joint: each joint axis is moved alone to its next angle, with the support held still
+   (feet, hands on the bar or floor, or the trunk on a bench or seat), to see how much of the rise it makes.
+   The step's work goes to the joints that helped.
+4. Through each joint, the work goes to the muscles that joint shortens (lifting, concentric) or lengthens while
+   the weight comes down (lowering, eccentric, at half weight), by how much they change length times their
+   cross-section (to the 1/4 power, from the fitted ellipsoids).
+5. Scale: lifting a weight half a metre and lowering it again gives strain = kg per rep, as in the simple model,
+   so ideals and history stay comparable. Movements that do almost no work (a plank, a hold, a machine the hands
+   don't move) keep the simple model.
+
+The exercise screen shows the split for a chosen weight next to the exercise's own shares and can copy it into them.
 
 ## Regenerating the anatomy model
 

@@ -154,6 +154,8 @@ data class Prefs(
     val dominantRight: Boolean = true,
     val weightStep: Double = 2.5,
     val restTimer: Boolean = true,
+    /** work out muscle strain from the exercise's movement and the weight (engine/MovementStrain.kt) */
+    val movementStrain: Boolean = true,
     val colors: AppColors = AppColors(),
 )
 

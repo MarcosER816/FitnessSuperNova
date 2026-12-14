@@ -32,6 +32,13 @@ class Repository(private val context: Context) {
     val data: StateFlow<AppData> = _data
     val value: AppData get() = _data.value
 
+    init {
+        // analyse the exercises' movements for the strain model once, off the main thread
+        scope.launch(Dispatchers.Default) {
+            _data.value.exercises.forEach { e -> e.movement?.let { runCatching { com.fitnesssupernova.engine.MovementStrain.profile(it) } } }
+        }
+    }
+
     private fun load(): AppData = try {
         if (file.exists()) AppJson.decodeFromString(AppData.serializer(), file.readText()).normalized().let(Migration::migrate).let { it.copy(exercises = Seed.withMovements(it.exercises, it.version), version = DATA_VERSION) }
         else Seed.initial()
