@@ -47,6 +47,8 @@ import com.fitnesssupernova.ui.screens.ExerciseMusclesScreen
 import com.fitnesssupernova.ui.screens.ExercisePickerScreen
 import com.fitnesssupernova.ui.screens.ExercisesHome
 import com.fitnesssupernova.ui.screens.InjuriesScreen
+import com.fitnesssupernova.ui.screens.EquipmentListScreen
+import com.fitnesssupernova.ui.screens.EquipmentEditScreen
 import com.fitnesssupernova.ui.screens.MuscleDetailScreen
 import com.fitnesssupernova.ui.screens.PlayScreen
 import com.fitnesssupernova.ui.screens.ProgressHome
@@ -151,6 +153,8 @@ private fun RouteContent(route: Route) {
         is Route.Summary -> SummaryScreen(route)
         is Route.WeeklyPlan -> WeeklyPlanScreen()
         is Route.Injuries -> InjuriesScreen()
+        is Route.EquipmentList -> EquipmentListScreen()
+        is Route.EquipmentEdit -> EquipmentEditScreen(route)
         is Route.Today -> TodayScreen()
     }
 }

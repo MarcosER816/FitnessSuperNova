@@ -42,6 +42,8 @@ data class Movement(
     val viewYaw: Float? = null,
     /** the ready-made movement this is (kept up to date with the app); null once edited */
     val preset: String? = null,
+    /** prop → id of the user's own piece of equipment it uses ([AppData.equipment]); missing = the generic one */
+    val gear: Map<String, String> = emptyMap(),
 ) {
     /** seconds of the move out of pose [i] */
     fun moveTime(i: Int): Float = moves.getOrNull(i) ?: (seconds / keys.size.coerceAtLeast(1))
@@ -176,9 +178,12 @@ data class AppData(
     val prefs: Prefs = Prefs(),
     /** 7 entries Monday..Sunday: null = empty, PLAN_REST, or a routine id */
     val weekPlan: List<String?> = List(7) { null },
+    /** the user's own equipment, each set up its own way (data/Equipment.kt) */
+    val equipment: List<Equipment> = emptyList(),
 ) {
     fun exercise(id: String) = exercises.firstOrNull { it.id == id }
     fun routine(id: String) = routines.firstOrNull { it.id == id }
     fun injury(muscleId: String) = injuries[muscleId] ?: Severity.OK
+    fun rig(ex: Exercise?) = Gear.rig(ex?.movement, equipment)
     val bodyMass: Double get() = stats.maxByOrNull { it.date }?.weight ?: 75.0
 }

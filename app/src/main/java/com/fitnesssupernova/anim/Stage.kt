@@ -1,5 +1,6 @@
 package com.fitnesssupernova.anim
 
+import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.SUPPORT_BENCH
 import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
@@ -141,12 +142,12 @@ object Stage {
      * Moves the body so it rests on its support. For [SUPPORT_HANG] the hands go to the bar at [barY], centred on x = z = 0.
      * Returns the moved matrices.
      */
-    fun place(ms: Array<DoubleArray>, support: String, barY: Double = BAR_MIN): Array<DoubleArray> {
+    fun place(ms: Array<DoubleArray>, support: String, barY: Double = BAR_MIN, rig: Rig = Rig()): Array<DoubleArray> {
         var dx = 0.0; var dz = 0.0
         val dy = when (support) {
             SUPPORT_FLOOR -> -lowest(ms, TORSO or SEAT or FOOT or LIMB)
-            SUPPORT_BENCH -> BENCH_TOP - lowest(ms, TORSO)
-            SUPPORT_SEAT -> SEAT_TOP - lowest(ms, SEAT)
+            SUPPORT_BENCH -> rig.benchTop - lowest(ms, TORSO)
+            SUPPORT_SEAT -> rig.seatTop - lowest(ms, SEAT)
             SUPPORT_HANG -> {
                 val l = grip(ms, "L"); val r = grip(ms, "R")
                 dx = -(l[0] + r[0]) / 2; dz = -(l[2] + r[2]) / 2
@@ -159,8 +160,8 @@ object Stage {
     }
 
     /** For hanging: the bar height that keeps the feet off the floor in every frame. */
-    fun barHeight(frames: List<Array<DoubleArray>>): Double {
-        var need = BAR_MIN
+    fun barHeight(frames: List<Array<DoubleArray>>, min: Double = BAR_MIN): Double {
+        var need = min
         for (ms in frames) {
             val hung = place(ms, SUPPORT_HANG, 0.0)
             need = maxOf(need, .08 - lowest(hung, FOOT or LIMB or TORSO))

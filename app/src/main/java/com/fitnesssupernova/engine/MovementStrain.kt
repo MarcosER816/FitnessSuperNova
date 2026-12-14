@@ -7,6 +7,7 @@ import com.fitnesssupernova.anim.Skeleton
 import com.fitnesssupernova.anim.Stage
 import com.fitnesssupernova.data.Movement
 import com.fitnesssupernova.data.MuscleCatalog
+import com.fitnesssupernova.data.Rig
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -136,21 +137,26 @@ object MovementStrain {
         Math.pow(m.parts.sumOf { p -> (p.rx * p.ry * p.rz / (2 * maxOf(p.rx, p.ry, p.rz))).toDouble() }.coerceAtLeast(1e-6), .25)
     }.toDoubleArray()
 
-    private val cache = HashMap<Movement, Profile?>()
+    private val cache = HashMap<Pair<Movement, Rig>, Profile?>()
 
-    /** The movement's strain profile, or null when it has no poses. Cached; a first call poses the movement once. */
-    fun profile(m: Movement): Profile? {
-        synchronized(cache) { if (cache.containsKey(m)) return cache[m] }
-        val p = if (m.keys.size < 2) null else compute(m)
-        synchronized(cache) { if (cache.size > 64) cache.clear(); cache[m] = p }
+    /**
+     * The movement's strain profile with the equipment's geometry ([rig]: pulley heights, bench height...), or null
+     * when it has no poses. Per kg of load: callers turn the logged weight into load with [Rig.load]. Cached; a first
+     * call poses the movement once.
+     */
+    fun profile(m: Movement, rig: Rig = Rig()): Profile? {
+        val key = m.copy(preset = null, gear = emptyMap()) to rig.geometry
+        synchronized(cache) { if (cache.containsKey(key)) return cache[key] }
+        val p = if (m.keys.size < 2) null else compute(m, rig.geometry)
+        synchronized(cache) { if (cache.size > 64) cache.clear(); cache[key] = p }
         return p
     }
 
     /** a share of the weight, where it is held in a posed body (frame index, matrices), and the pulley pulling it, if any */
     private class Load(val share: Double, val at: (Int, Array<DoubleArray>) -> DoubleArray, val pulley: DoubleArray?)
 
-    private fun compute(m: Movement): Profile {
-        val fr = Baker.frames(m)
+    private fun compute(m: Movement, rig: Rig): Profile {
+        val fr = Baker.frames(m, rig)
         val n = fr.placed.size
         val gl = fr.placed.map { Stage.grip(it, "L") }
         val gr = fr.placed.map { Stage.grip(it, "R") }
@@ -166,9 +172,9 @@ object MovementStrain {
             "barbell" in p -> loads += Load(1.0, mid, null)
             "dumbbells" in p -> { loads += Load(.5, gripL, null); loads += Load(.5, gripR, null) }
             "dumbbell" in p -> loads += Load(1.0, gripL, null)
-            "cable_low" in p || "cable_high" in p -> loads += Load(1.0, mid, Props.pulleys(gl, gr, "cable_high" in p, false)[0])
+            "cable_low" in p || "cable_high" in p -> loads += Load(1.0, mid, Props.pulleys(gl, gr, "cable_high" in p, false, rig)[0])
             "crossover_low" in p || "crossover_high" in p -> {
-                val ps = Props.pulleys(gl, gr, "crossover_high" in p, true)
+                val ps = Props.pulleys(gl, gr, "crossover_high" in p, true, rig)
                 loads += Load(.5, gripL, ps[0]); loads += Load(.5, gripR, ps[1])
             }
             else -> loads += Load(1.0, mid, null) // a machine or anything held: assume the hands move it

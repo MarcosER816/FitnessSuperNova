@@ -7,6 +7,7 @@ import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.data.MuscleGroup
 import com.fitnesssupernova.data.MuscleRecord
+import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.Routine
 import com.fitnesssupernova.data.RoutineItem
 import com.fitnesssupernova.data.Session
@@ -158,20 +159,25 @@ object Engine {
         return ex.strain.filter { (_, s) -> s >= 3 && s >= HELPER_K * mx }.keys
     }
 
-    fun entryStrain(e: Entry, ex: Exercise, bodyMass: Double, fromMovement: Boolean = false): Map<String, Double> {
+    /**
+     * Strain of one exercise entry. [rig]: the user's equipment for it, which turns the logged weight into the load
+     * the body moves (dumbbells logged per hand, a 2:1 pulley, a bar not included in the log) and places the pulleys.
+     */
+    fun entryStrain(e: Entry, ex: Exercise, bodyMass: Double, fromMovement: Boolean = false, rig: Rig = Rig()): Map<String, Double> {
         val out = HashMap<String, Double>()
         if (ex.type == ExType.CARDIO) {
             val base = e.minutes * cardioIntensity(e.intensity, e.kmh) * 3.0
             ex.strain.forEach { (m, s) -> out[m] = base * s / 100.0 }
             return out
         }
-        val prof = if (fromMovement) ex.movement?.let { MovementStrain.profile(it) } else null
+        val prof = if (fromMovement) ex.movement?.let { MovementStrain.profile(it, rig) } else null
         if (prof != null) {
             val l = HashMap<String, Double>(); val r = HashMap<String, Double>()
             var used = false
             for (set in e.sets) {
-                val rep = prof.perRepFor(ex.strain, set.weight, bodyMass, ex.unilateral)
-                val simple = set.reps * (if (set.weight <= 0) BODYWEIGHT_SHARE * bodyMass else set.weight)
+                val w = rig.load(set.weight)
+                val rep = prof.perRepFor(ex.strain, w, bodyMass, ex.unilateral)
+                val simple = set.reps * (if (w <= 0) BODYWEIGHT_SHARE * bodyMass else w)
                 // a movement that does (almost) no work, like a plank or a hold, keeps the simple model
                 val per = if (rep.values.sum() * set.reps >= .1 * simple) { used = true; rep.mapValues { it.value * set.reps } }
                 else ex.strain.mapValues { simple * it.value / 100.0 }
@@ -184,7 +190,7 @@ object Engine {
                 return out
             }
         }
-        fun setLoad(reps: Int, w: Double) = reps * (if (w <= 0) BODYWEIGHT_SHARE * bodyMass else w)
+        fun setLoad(reps: Int, logged: Double) = rig.load(logged).let { w -> reps * (if (w <= 0) BODYWEIGHT_SHARE * bodyMass else w) }
         val total = if (ex.unilateral) {
             val l = e.sets.filter { it.side != "R" }.sumOf { setLoad(it.reps, it.weight) }
             val r = e.sets.filter { it.side != "L" }.sumOf { setLoad(it.reps, it.weight) }
@@ -226,7 +232,7 @@ object Engine {
         val sets = HashMap<String, Double>()
         entries.forEach { e ->
             val ex = d.exercise(e.exerciseId) ?: return@forEach
-            entryStrain(e, ex, d.bodyMass, d.prefs.movementStrain).forEach { (m, v) -> strain[m] = (strain[m] ?: 0.0) + v }
+            entryStrain(e, ex, d.bodyMass, d.prefs.movementStrain, d.rig(ex)).forEach { (m, v) -> strain[m] = (strain[m] ?: 0.0) + v }
             entryEffSets(e, ex).forEach { (m, v) -> sets[m] = (sets[m] ?: 0.0) + v }
         }
         return strain.filterValues { it > 0 } to sets

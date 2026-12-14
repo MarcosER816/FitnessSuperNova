@@ -32,6 +32,7 @@ import com.fitnesssupernova.anim.MovementGuide
 import com.fitnesssupernova.anim.Presets
 import com.fitnesssupernova.anim.Props
 import com.fitnesssupernova.anim.Skeleton
+import com.fitnesssupernova.data.Gear
 import com.fitnesssupernova.data.Movement
 import com.fitnesssupernova.data.Transfer
 import androidx.compose.material3.MaterialTheme
@@ -93,10 +94,11 @@ fun MovementScreen(route: Route.ExerciseMovement) {
     fun movement() = meta.copy(keys = route.keys.toList())
 
     // still preview of the pose being edited: posed right away (cheap); the loop is baked only when playing
-    val still = remember(route.keys.toList(), sel, meta) { Baker.still(route.keys[sel], effort, meta) }
+    val rig = remember(meta, d.equipment) { Gear.rig(meta, d.equipment) }
+    val still = remember(route.keys.toList(), sel, meta, rig) { Baker.still(route.keys[sel], effort, meta, rig) }
     var loop by remember { mutableStateOf<Baked?>(null) }
-    LaunchedEffect(route.playing, route.keys.toList(), meta) {
-        loop = if (route.playing) withContext(Dispatchers.Default) { Baker.bake(movement(), effort) } else null
+    LaunchedEffect(route.playing, route.keys.toList(), meta, rig) {
+        loop = if (route.playing) withContext(Dispatchers.Default) { Baker.bake(movement(), effort, rig) } else null
     }
 
     Screen("Movement: ${ex.name}", onBack = { app.nav.pop() }) {
@@ -116,7 +118,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
         SectionTitle("Start from")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Presets.all.forEach { (name, m) ->
-                Chip(name, selected = meta.preset == name) { load(route, m); route.sel = 0 }
+                Chip(name, selected = meta.preset == name) { load(route, m.copy(gear = meta.gear)); route.sel = 0 }
             }
         }
 
@@ -163,6 +165,24 @@ fun MovementScreen(route: Route.ExerciseMovement) {
                     edit { it.copy(props = if (k in it.props) it.props - k else it.props + k) }
                 }
             }
+        }
+        // which of the user's own pieces each prop is (a bench's height, a cable's pulleys and ratio...)
+        val kinds = meta.props.mapNotNull { prop -> Gear.kindFor(prop)?.let { prop to it } }
+        if (kinds.isNotEmpty()) CardBox(Modifier.fillMaxWidth()) {
+            kinds.forEach { (prop, kind) ->
+                val mine = d.equipment.filter { it.kind == kind.id }
+                val chosen = meta.gear[prop]?.takeIf { id -> mine.any { it.id == id } }
+                Text(Props.labels[prop] ?: prop, color = p.text, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // choosing equipment keeps a ready-made movement ready-made: it is set up, not edited
+                    Chip("Generic", selected = chosen == null) { route.meta = meta.copy(gear = meta.gear - prop) }
+                    mine.forEach { e -> Chip(e.name, selected = chosen == e.id, color = p.accent2) { route.meta = meta.copy(gear = meta.gear + (prop to e.id)) } }
+                    Chip("+ New ${kind.label.lowercase()}", color = p.accent) { app.nav.push(Route.EquipmentEdit(null, kind.id)) }
+                }
+                mine.firstOrNull { it.id == chosen }?.let { Dim(Gear.summary(it)) }
+                Spacer8()
+            }
+            Dim("Set up your equipment in Settings → My equipment. The weight you log is turned into the load the body moves (dumbbells per hand, pulley ratio, bar not logged).")
         }
 
         SectionTitle("Timing of pose ${sel + 1}")
@@ -244,7 +264,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
             PrimaryButton("Load into the editor", Modifier.fillMaxWidth(), enabled = route.aiText.isNotBlank()) {
                 try {
                     val c = MovementGuide.check(route.aiText)
-                    load(route, c.movement)
+                    load(route, c.movement.copy(gear = route.meta.gear))
                     route.sel = 0; route.playing = true
                     route.aiNotes = c.notes
                     toast(ctx, "Loaded ${c.movement.keys.size} poses: check it, then save")

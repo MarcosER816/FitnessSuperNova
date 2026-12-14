@@ -35,7 +35,8 @@ class Repository(private val context: Context) {
     init {
         // analyse the exercises' movements for the strain model once, off the main thread
         scope.launch(Dispatchers.Default) {
-            _data.value.exercises.forEach { e -> e.movement?.let { runCatching { com.fitnesssupernova.engine.MovementStrain.profile(it) } } }
+            val d = _data.value
+            d.exercises.forEach { e -> e.movement?.let { runCatching { com.fitnesssupernova.engine.MovementStrain.profile(it, d.rig(e)) } } }
         }
     }
 
@@ -98,4 +99,19 @@ class Repository(private val context: Context) {
     }
 
     fun setPrefs(p: Prefs) = update { it.copy(prefs = p) }
+
+    fun upsertEquipment(e: Equipment) = update { d ->
+        d.copy(equipment = if (d.equipment.any { it.id == e.id }) d.equipment.map { if (it.id == e.id) e else it } else d.equipment + e)
+    }
+
+    /** removes a piece of equipment; movements that used it fall back to the generic one */
+    fun deleteEquipment(id: String) = update { d ->
+        d.copy(
+            equipment = d.equipment.filter { it.id != id },
+            exercises = d.exercises.map { ex ->
+                val m = ex.movement
+                if (m == null || id !in m.gear.values) ex else ex.copy(movement = m.copy(gear = m.gear.filterValues { it != id }))
+            },
+        )
+    }
 }

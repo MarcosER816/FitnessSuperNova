@@ -143,8 +143,9 @@ fun shareColors(p: Palette, ex: Exercise): Map<String, Int> {
 @Composable
 fun rememberMotion(ex: Exercise?): com.fitnesssupernova.anim.Baked? {
     val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val state = androidx.compose.runtime.produceState<com.fitnesssupernova.anim.Baked?>(null, ex?.id, ex?.movement, ex?.strain) {
-        value = ex?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.fitnesssupernova.anim.MotionStore.get(ctx, it) } }
+    val rig = appData().rig(ex)
+    val state = androidx.compose.runtime.produceState<com.fitnesssupernova.anim.Baked?>(null, ex?.id, ex?.movement, ex?.strain, rig) {
+        value = ex?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.fitnesssupernova.anim.MotionStore.get(ctx, it, rig) } }
     }
     return state.value
 }

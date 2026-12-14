@@ -111,3 +111,24 @@ includes the same guide, so imported exercises can bring their own `movement`.
 Whatever the AI writes goes through `MovementGuide.check`: unknown joints and axes are dropped, angles are clipped
 to their ranges, tempo lists are fitted to the number of poses, and unknown supports or equipment are replaced.
 Each fix is listed under the editor so the user can see what changed.
+
+## My equipment
+
+Settings → My equipment holds the user's own pieces, each set up its own way (`data/Equipment.kt`):
+
+| Kind | Settings |
+|---|---|
+| Barbell | bar weight, whether the logged weight includes the bar, bar length, plate diameter |
+| Dumbbells | whether the logged weight is per dumbbell |
+| Bench / seat | pad height |
+| Pull-up bar | height, width |
+| Cable station | high and low pulley heights, pulley ratio (2:1 halves the load) |
+| Cable crossover | pulley heights, distance between the columns, ratio, weight logged per side |
+| Mat | length, width |
+
+In the movement editor each equipment prop can use "Generic" or one of the user's pieces (`Movement.gear`, prop →
+equipment id). `Gear.rig` turns that choice into a `Rig`: the geometry used while baking (bench and seat height,
+bar and pulley positions, sizes) and the conversion from the logged weight to the load the body moves, which both
+strain models use. Baked files and strain profiles are keyed by the rig, so changing a setting re-bakes only the
+movements that use it. Deleting a piece sends its movements back to generic equipment; ready-made movements keep
+their chosen equipment when they are refreshed.

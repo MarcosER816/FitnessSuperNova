@@ -109,6 +109,10 @@ class ScreensTest {
         nav.switchTab(Tab.SETTINGS); shot("09_settings")
         nav.push(Route.WeeklyPlan()); shot("10_weekly_plan"); nav.pop()
         nav.push(Route.Injuries()); shot("11_injuries"); nav.pop()
+        state.repo.upsertEquipment(com.fitnesssupernova.data.Equipment("eq_home", "Home rack bar", "barbell", mapOf("barIncluded" to 0.0)))
+        state.repo.upsertEquipment(com.fitnesssupernova.data.Equipment("eq_gym", "Gym cable (2:1)", "cable", mapOf("ratio" to 2.0, "high" to 2.4)))
+        nav.push(Route.EquipmentList()); shot("11b_equipment"); nav.pop()
+        nav.push(Route.EquipmentEdit("eq_gym", "cable")); shot("11c_equipment_edit"); nav.pop()
 
         nav.switchTab(Tab.START); shot("12_start")
         nav.push(Route.RoutineEdit("seed_r_legs")); shot("13_routine_edit"); nav.pop()

@@ -5,6 +5,7 @@ import com.fitnesssupernova.data.AppJson
 import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.Movement
 import com.fitnesssupernova.data.MuscleCatalog
+import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.SUPPORT_FEET
 import com.fitnesssupernova.data.SUPPORT_HANG
 import com.fitnesssupernova.engine.Engine
@@ -122,13 +123,13 @@ object Baker {
     )
 
     /** Poses given joint angles and puts the body in the room the way [frames] does (for one frame). */
-    fun stage(m: Movement, def: PoseDef, angles: Array<Angles>, barY: Double): Array<DoubleArray> {
+    fun stage(m: Movement, def: PoseDef, angles: Array<Angles>, barY: Double, rig: Rig = Rig()): Array<DoubleArray> {
         val ms = Poser.solve(angles)
         val t = if (m.support == SUPPORT_FEET && def["body"] == null) Stage.flatFeet(Stage.balance(ms), angles) else Stage.tilt(ms, def)
-        return Stage.place(t, m.support, barY)
+        return Stage.place(t, m.support, barY, rig)
     }
 
-    fun frames(m: Movement): Frames {
+    fun frames(m: Movement, rig: Rig = Rig()): Frames {
         val frames = frameCount(m)
         val dt = m.loopSeconds.toDouble() / frames
         // 1. pose every frame; standing: keep balance with flat feet, otherwise tilt as a whole
@@ -139,13 +140,13 @@ object Baker {
             else Stage.tilt(posed[it].matrices, defs[it])
         }
         // 2. rest it on its support (hanging: one bar height that keeps the feet up all the way)
-        val barY = if (m.support == SUPPORT_HANG) Stage.barHeight(tilted) else Stage.BAR_MIN
-        val placed = tilted.map { Stage.place(it, m.support, barY) }
+        val barY = if (m.support == SUPPORT_HANG) Stage.barHeight(tilted, rig.barMin) else rig.barMin
+        val placed = tilted.map { Stage.place(it, m.support, barY, rig) }
         return Frames(dt, placed, posed.map { Poser.lengths(it.angles) }, barY, defs, posed.map { it.angles })
     }
 
-    fun bake(m: Movement, act: Map<String, Double>): Baked {
-        val fr = frames(m)
+    fun bake(m: Movement, act: Map<String, Double>, rig: Rig = Rig()): Baked {
+        val fr = frames(m, rig)
         val frames = fr.placed.size
         val nb = Poser.NB; val nk = Poser.NK; val nm = nk * 2
         val placed = fr.placed; val len = fr.lengths; val barY = fr.barY
@@ -167,7 +168,7 @@ object Baker {
                 bulge[f * nm + k] = Poser.squash(len[f][k] + actK[k] * (.35 + 1.3 * phase))
             }
         }
-        val props = Props.build(m, placed, barY)
+        val props = Props.build(m, placed, barY, rig)
         return Baked(frames, Baked.FPS, rows, bulge, props.pieces, props.rows, view(m, placed, props))
     }
 
@@ -188,8 +189,8 @@ object Baker {
     }
 
     /** One still frame, for the movement editor's live preview (the editor keeps the movement's support and equipment). */
-    fun still(def: PoseDef, act: Map<String, Double> = emptyMap(), m: Movement = Movement()) =
-        bake(m.copy(keys = listOf(def), holds = emptyList(), moves = emptyList()), act)
+    fun still(def: PoseDef, act: Map<String, Double> = emptyMap(), m: Movement = Movement(), rig: Rig = Rig()) =
+        bake(m.copy(keys = listOf(def), holds = emptyList(), moves = emptyList()), act, rig)
 }
 
 /**
@@ -199,20 +200,24 @@ object Baker {
 object MotionStore {
     private val cache = HashMap<String, Pair<Int, Baked>>()
 
-    private fun key(ex: Exercise, m: Movement) =
-        (AppJson.encodeToString(Movement.serializer(), m.copy(preset = null)) + Baker.effort(ex).toSortedMap().toString() + Skeleton.bones.size).hashCode()
+    private fun key(ex: Exercise, m: Movement, rig: Rig) =
+        (AppJson.encodeToString(Movement.serializer(), m.copy(preset = null, gear = emptyMap())) + Baker.effort(ex).toSortedMap().toString() +
+            Skeleton.bones.size + rig.geometry.toString()).hashCode()
 
     private fun file(ctx: Context, id: String) = File(File(ctx.filesDir, "anim"), id.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".bin")
 
-    /** The baked movement of an exercise (null if it has none). Bakes and saves it when missing or stale. Call off the main thread. */
-    fun get(ctx: Context, ex: Exercise): Baked? {
+    /**
+     * The baked movement of an exercise (null if it has none), with the user's equipment ([rig]).
+     * Bakes and saves it when missing or stale. Call off the main thread.
+     */
+    fun get(ctx: Context, ex: Exercise, rig: Rig = Rig()): Baked? {
         val m = ex.movement ?: return null
         if (m.keys.isEmpty()) return null
-        val k = key(ex, m)
+        val k = key(ex, m, rig)
         synchronized(cache) { cache[ex.id]?.takeIf { it.first == k }?.let { return it.second } }
         val f = file(ctx, ex.id)
         val stored = Baked.read(f)?.takeIf { it.first == k }?.second
-        val baked = stored ?: Baker.bake(m, Baker.effort(ex)).also { Baked.write(f, k, it) }
+        val baked = stored ?: Baker.bake(m, Baker.effort(ex), rig).also { Baked.write(f, k, it) }
         synchronized(cache) { cache[ex.id] = k to baked }
         return baked
     }

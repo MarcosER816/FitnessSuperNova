@@ -78,6 +78,11 @@ sealed class Route {
     }
     class WeeklyPlan : Route()
     class Injuries : Route()
+    class EquipmentList : Route()
+    /** [id] null = a new piece of [kind] */
+    class EquipmentEdit(val id: String?, val kind: String) : Route() {
+        var draft by mutableStateOf<com.fitnesssupernova.data.Equipment?>(null)
+    }
     class Today : Route()
     class ExercisePicker(val title: String = "Pick an exercise", val onPick: (Exercise) -> Unit) : Route()
 }

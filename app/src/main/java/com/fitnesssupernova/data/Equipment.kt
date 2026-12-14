@@ -1,0 +1,135 @@
+package com.fitnesssupernova.data
+
+import kotlinx.serialization.Serializable
+
+/**
+ * A piece of the user's own equipment: a kind ([Gear.kinds]) and its settings (missing ones use the kind's defaults).
+ * Movements pick which piece they use for each of their props ([Movement.gear]), so two cable stations or two
+ * benches can be set up differently.
+ */
+@Serializable
+data class Equipment(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val settings: Map<String, Double> = emptyMap(),
+) {
+    operator fun get(key: String): Double =
+        settings[key] ?: Gear.kind(kind)?.settings?.firstOrNull { it.key == key }?.default ?: 0.0
+    fun on(key: String) = get(key) >= .5
+}
+
+/**
+ * Everything the baking and the strain model need to know about the equipment a movement uses:
+ * where things are (heights, sizes) and how the logged weight turns into the load the body moves.
+ * The defaults are the generic equipment drawn when the movement names no piece of the user's own.
+ */
+data class Rig(
+    val benchTop: Double = .45,
+    val seatTop: Double = .50,
+    val barMin: Double = 2.25,
+    val barWidth: Double = 1.5,
+    val barbellLength: Double = 2.2,
+    val plateRadius: Double = .225,
+    val pulleyHigh: Double = 2.15,
+    val pulleyLow: Double = .32,
+    val crossWidth: Double = 2.0,
+    val matLength: Double = 1.85,
+    val matWidth: Double = .62,
+    /** load = logged weight × [loadFactor] + [loadExtra] (dumbbells logged per hand, a 2:1 pulley, a bar not logged) */
+    val loadFactor: Double = 1.0,
+    val loadExtra: Double = 0.0,
+) {
+    /** what the body really moves for a logged [weight] (0 = body weight only, unless the bar itself is extra) */
+    fun load(weight: Double): Double = if (weight <= 0 && loadExtra == 0.0) weight else weight.coerceAtLeast(0.0) * loadFactor + loadExtra
+
+    /** the same rig without the load conversion: only what changes the geometry (used to key baked files) */
+    val geometry: Rig get() = copy(loadFactor = 1.0, loadExtra = 0.0)
+}
+
+object Gear {
+    class Setting(
+        val key: String, val label: String, val unit: String, val default: Double,
+        val min: Double = 0.0, val max: Double = 1.0, val step: Double = .01, val toggle: Boolean = false,
+    )
+
+    class Kind(val id: String, val label: String, val props: List<String>, val settings: List<Setting>, val help: String)
+
+    val kinds: List<Kind> = listOf(
+        Kind("barbell", "Barbell", listOf("barbell", "barbell_back"), listOf(
+            Setting("barKg", "Bar weight", "kg", 20.0, 0.0, 40.0, .5),
+            Setting("barIncluded", "The weight I log includes the bar", "", 1.0, toggle = true),
+            Setting("length", "Bar length", "m", 2.2, 1.2, 2.4, .05),
+            Setting("plate", "Biggest plate diameter", "m", .45, .2, .45, .01),
+        ), "Olympic bar: 20 kg, 2.2 m. If you log only the plates, the bar's weight is added to the load."),
+        Kind("dumbbells", "Dumbbells", listOf("dumbbells", "dumbbell"), listOf(
+            Setting("perHand", "The weight I log is per dumbbell", "", 1.0, toggle = true),
+        ), "With two dumbbells, logging 20 kg per dumbbell means the body moves 40 kg."),
+        Kind("bench", "Bench / seat", listOf("bench"), listOf(
+            Setting("height", "Pad height", "m", .45, .3, .8, .01),
+        ), "Lying movements rest the back on the pad; seated ones the hips."),
+        Kind("bar", "Pull-up bar", listOf("bar"), listOf(
+            Setting("height", "Bar height", "m", 2.25, 1.6, 3.0, .05),
+            Setting("width", "Bar width", "m", 1.5, .8, 2.2, .05),
+        ), "If the feet would reach the floor in a pull-up, the bar is drawn higher."),
+        Kind("cable", "Cable station", listOf("cable_low", "cable_high"), listOf(
+            Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05),
+            Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01),
+            Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0),
+        ), "A 2:1 pulley makes the stack feel half as heavy: logging 40 kg loads the body with 20 kg."),
+        Kind("crossover", "Cable crossover", listOf("crossover_low", "crossover_high"), listOf(
+            Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05),
+            Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01),
+            Setting("width", "Distance between the columns", "m", 2.0, 1.2, 3.6, .05),
+            Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0),
+            Setting("perSide", "The weight I log is per side", "", 1.0, toggle = true),
+        ), "Two columns, a handle in each hand. Logging per side means both stacks count."),
+        Kind("mat", "Mat", listOf("mat"), listOf(
+            Setting("length", "Length", "m", 1.85, 1.0, 2.2, .05),
+            Setting("width", "Width", "m", .62, .4, 1.2, .02),
+        ), ""),
+    )
+
+    fun kind(id: String) = kinds.firstOrNull { it.id == id }
+
+    /** the kind of equipment a movement prop is drawn as (null: none can be set up) */
+    fun kindFor(prop: String) = kinds.firstOrNull { prop in it.props }
+
+    /** The rig of a movement: its props, each with the user's piece of equipment it names (or the generic one). */
+    fun rig(m: Movement?, equipment: List<Equipment>): Rig {
+        if (m == null) return Rig()
+        var r = Rig()
+        for (prop in m.props) {
+            val kind = kindFor(prop) ?: continue
+            val e = m.gear[prop]?.let { id -> equipment.firstOrNull { it.id == id && it.kind == kind.id } } ?: continue
+            r = when (kind.id) {
+                "barbell" -> r.copy(
+                    barbellLength = e["length"], plateRadius = e["plate"] / 2,
+                    loadExtra = r.loadExtra + if (e.on("barIncluded")) 0.0 else e["barKg"],
+                )
+                "dumbbells" -> if (prop == "dumbbells" && e.on("perHand")) r.copy(loadFactor = r.loadFactor * 2) else r
+                "bench" -> r.copy(benchTop = e["height"], seatTop = e["height"])
+                "bar" -> r.copy(barMin = e["height"], barWidth = e["width"])
+                "cable" -> r.copy(pulleyHigh = e["high"], pulleyLow = e["low"], loadFactor = r.loadFactor / e["ratio"].coerceAtLeast(1.0))
+                "crossover" -> r.copy(
+                    pulleyHigh = e["high"], pulleyLow = e["low"], crossWidth = e["width"],
+                    loadFactor = r.loadFactor / e["ratio"].coerceAtLeast(1.0) * (if (e.on("perSide")) 2.0 else 1.0),
+                )
+                "mat" -> r.copy(matLength = e["length"], matWidth = e["width"])
+                else -> r
+            }
+        }
+        return r
+    }
+
+    /** short description of a piece's settings, e.g. "20 kg bar, not logged · 2.2 m" */
+    fun summary(e: Equipment): String {
+        val k = kind(e.kind) ?: return e.kind
+        return k.settings.joinToString(" · ") { s ->
+            if (s.toggle) (if (e.on(s.key)) "" else "not: ") + s.label.lowercase()
+            else "${s.label.lowercase()} ${fmt(e[s.key])}${if (s.unit == ":1") ":1" else " " + s.unit}"
+        }
+    }
+
+    fun fmt(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else "%.2f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')
+}

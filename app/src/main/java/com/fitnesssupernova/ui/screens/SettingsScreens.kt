@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -140,6 +141,10 @@ fun SettingsHome() {
         }
         NavRow(Icons.Filled.CalendarMonth, "Weekly routine", "Plan each day and check recovery conflicts", 3) { app.nav.push(Route.WeeklyPlan()) }
         NavRow(Icons.Filled.Healing, "Injuries", "Mark injured muscles on the body", 4) { app.nav.push(Route.Injuries()) }
+        NavRow(Icons.Filled.FitnessCenter, "My equipment",
+            if (d.equipment.isEmpty()) "Set up your bars, benches, dumbbells and cables" else "${d.equipment.size} piece${if (d.equipment.size == 1) "" else "s"} set up", 5) {
+            app.nav.push(Route.EquipmentList())
+        }
 
         SectionTitle("Colours")
         CardBox(Modifier.fillMaxWidth().entrance(5), padding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {

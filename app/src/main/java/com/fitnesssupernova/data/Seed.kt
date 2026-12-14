@@ -73,7 +73,8 @@ object Seed {
         val m = e.movement
         val preset = m?.preset?.let { com.fitnesssupernova.anim.Presets.all[it] }
         when {
-            preset != null -> if (preset == m) e else e.copy(movement = preset)
+            // refreshed with the app, keeping the user's choice of equipment
+            preset != null -> if (preset == m.copy(gear = emptyMap())) e else e.copy(movement = preset.copy(gear = m.gear))
             m == null || (fromVersion < 2 && m.preset == null && e.id in com.fitnesssupernova.anim.Presets.forSeed) ->
                 com.fitnesssupernova.anim.Presets.forSeed[e.id]?.let { e.copy(movement = com.fitnesssupernova.anim.Presets.all[it]) } ?: e
             else -> e

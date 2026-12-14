@@ -50,7 +50,8 @@ fun StrainFromMovementCard(ex: Exercise) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val d = appData()
-    val prof by produceState<MovementStrain.Profile?>(null, m) { value = withContext(Dispatchers.Default) { MovementStrain.profile(m) } }
+    val rig = d.rig(ex)
+    val prof by produceState<MovementStrain.Profile?>(null, m, rig) { value = withContext(Dispatchers.Default) { MovementStrain.profile(m, rig) } }
     val last = remember(d.sessions, ex.id) { Engine.lastEntry(d, ex.id)?.second?.sets?.maxOfOrNull { it.weight } ?: 0.0 }
     var weight by remember(ex.id, last) { mutableDoubleStateOf(last) }
     val step = d.prefs.weightStep
@@ -64,9 +65,11 @@ fun StrainFromMovementCard(ex: Exercise) {
             Chip("−") { weight = (weight - step).coerceAtLeast(0.0) }
             Chip("+") { weight += step }
         }
-        val rep = pr.perRep(weight, d.bodyMass, ex.unilateral)
+        val load = rig.load(weight)
+        if (load != weight) Dim("With your equipment, ${fmt1(weight)} kg logged moves ${fmt1(load)} kg.")
+        val rep = pr.perRep(load, d.bodyMass, ex.unilateral)
         val total = rep.values.sum()
-        val simple = if (weight <= 0) Engine.BODYWEIGHT_SHARE * d.bodyMass else weight
+        val simple = if (load <= 0) Engine.BODYWEIGHT_SHARE * d.bodyMass else load
         if (total < .1 * simple) {
             Dim("This movement does almost no work against the weight (a hold, or a machine the hands don't move), so the exercise keeps its own muscle shares.")
             return@CardBox
@@ -74,7 +77,7 @@ fun StrainFromMovementCard(ex: Exercise) {
         Dim("Per rep the weight travels ${MovementStrain.metres(pr.loadPath)} up" +
             (if (pr.bodyPath > .02) " and your body ${MovementStrain.metres(pr.bodyPath)}" else "") +
             ". Strain per rep: ${fmt1((total * 10).roundToInt() / 10.0)} (the simple model gives ${fmt1(simple)}).")
-        val shares = pr.shares(weight, d.bodyMass, ex.unilateral)
+        val shares = pr.shares(load, d.bodyMass, ex.unilateral)
         val top = shares.entries.take(8)
         val max = top.maxOfOrNull { it.value } ?: 1
         top.forEach { (id, s) ->
