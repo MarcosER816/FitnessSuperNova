@@ -63,6 +63,7 @@ object MovementGuide {
         appendLine("- holds: seconds of pause at each pose, one per pose (0.1-0.5 s at the top or bottom of a rep).")
         appendLine("- support: one of ${supports.keys.joinToString { "\"$it\"" }}.")
         appendLine("- props: equipment, any of ${Props.labels.keys.joinToString { "\"$it\"" }} (or none). It is where the weight is: the strain is worked out from how it moves.")
+        appendLine("- seconds (optional): length of one rep when moves are not given.")
         appendLine("- viewYaw: camera angle in radians: 0 front, 0.6 three-quarter, 1.25 side (squats, hinges, rows, lying presses), 3.14 back.")
         appendLine()
         appendLine("Joints (axis: meaning, range in degrees):")
@@ -81,6 +82,9 @@ object MovementGuide {
         appendLine("Tips:")
         appendLine("- Pose 1 = the start of a rep, pose 2 = the other end. Add poses between only when the path is not a straight blend. Cyclic movements (walking, running, cycling) use 4 poses, no holds.")
         appendLine("- shoulder x raises the arm forward (90 = pointing forward, 180 = overhead); shoulder z raises it sideways (90 = horizontal); elbow x 0 = straight, 145 = fully bent; knee x bends the knee; hip x raises the thigh forward (a deep squat is hip x ~100, knee x ~115); waist x and chest x bend the spine forward.")
+        appendLine("- shoulder y > 0 turns the upper arm outward (external rotation): with the arm out to the side and the elbow bent, the forearm points up (back squat bar, face pull); y < 0 points it down/forward.")
+        appendLine("- wrist x > 0 bends the hand toward the palm, < 0 toward the back of the hand (bar resting in the palm overhead, push-up).")
+        appendLine("- Grip (elbow y): barbell overhand (bench, press, deadlift, row, pull-up, pushdown) = 180; underhand (curl, chin-up) = 0; neutral / hammer (dumbbell rows, hammer curl, lateral raise, ropes) = 90. Hands on a bar, dumbbell or handle close around it by themselves.")
         appendLine("- Hip hinge (deadlift, rows): hip x 50-85, knee x 25, waist x 20-25; arms hanging straight down then need shoulder x about equal to the trunk's forward lean (60-70).")
         appendLine("- Lying on the back (body x -90): shoulder x 90 points the arms at the ceiling. Face down on the floor (body x 70-85): shoulder x 45-75 puts the hands on the floor under the shoulders.")
         appendLine("- Stay inside the ranges; values outside are clipped. Unknown joints, axes, supports or props are ignored.")
@@ -95,7 +99,7 @@ object MovementGuide {
     /** a movement as one line of JSON, without the preset name */
     fun compact(m: Movement): String {
         val o = AppJson.encodeToJsonElement(Movement.serializer(), m.copy(preset = null)) as JsonObject
-        val keep = JsonObject(o.filterKeys { it != "preset" && !(it == "viewYaw" && o[it] is kotlinx.serialization.json.JsonNull) })
+        val keep = JsonObject(o.filterKeys { it != "preset" && it != "gear" && !(it == "viewYaw" && o[it] is kotlinx.serialization.json.JsonNull) })
         return kotlinx.serialization.json.Json.encodeToString(JsonElement.serializer(), keep)
     }
 

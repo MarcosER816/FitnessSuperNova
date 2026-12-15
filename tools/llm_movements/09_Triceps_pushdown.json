@@ -1,0 +1,1 @@
+{"keys":[{"shoulder":{"x":15},"elbow":{"x":100,"y":170},"waist":{"x":10},"hip":{"x":8},"knee":{"x":8}},{"shoulder":{"x":5},"elbow":{"x":3,"y":170},"waist":{"x":10},"hip":{"x":8},"knee":{"x":8}}],"moves":[0.9,1.5],"holds":[0.1,0.35],"support":"feet","props":["cable_high"],"viewYaw":1.1}

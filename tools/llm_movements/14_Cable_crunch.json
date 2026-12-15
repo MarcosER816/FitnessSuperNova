@@ -1,0 +1,1 @@
+{"keys":[{"knee":{"x":95},"ankle":{"x":40},"hip":{"x":15},"shoulder":{"x":160},"elbow":{"x":130,"y":90},"neck":{"x":10}},{"knee":{"x":95},"ankle":{"x":40},"hip":{"x":25},"waist":{"x":45},"chest":{"x":30},"neck":{"x":20},"shoulder":{"x":160},"elbow":{"x":130,"y":90}}],"moves":[1.0,1.5],"holds":[0.1,0.4],"support":"knees","props":["cable_high","mat"],"viewYaw":1.25}

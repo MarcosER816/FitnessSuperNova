@@ -1,0 +1,1 @@
+{"keys":[{"body":{"x":-90},"knee":{"x":85},"hip":{"x":-10},"shoulder":{"x":100},"elbow":{"x":5,"y":180}},{"body":{"x":-90},"knee":{"x":85},"hip":{"x":-10},"shoulder":{"x":110},"elbow":{"x":120,"y":180}}],"moves":[1.6,1.0],"holds":[0.2,0.2],"support":"bench","props":["bench","barbell"],"viewYaw":1.25}

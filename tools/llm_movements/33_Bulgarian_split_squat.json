@@ -1,0 +1,1 @@
+{"keys":[{"hipL":{"x":20},"hipR":{"x":-25},"kneeR":{"x":80},"ankleR":{"x":40},"elbow":{"y":90}},{"hipL":{"x":95},"kneeL":{"x":100},"hipR":{"x":-15},"kneeR":{"x":110},"ankleR":{"x":40},"waist":{"x":10},"elbow":{"y":90}}],"moves":[1.8,1.1],"holds":[0.2,0.2],"support":"feet","props":["dumbbells","bench"],"viewYaw":1.25}

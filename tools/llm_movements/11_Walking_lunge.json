@@ -1,0 +1,1 @@
+{"keys":[{"hipL":{"x":85},"kneeL":{"x":90},"hipR":{"x":-15},"kneeR":{"x":90},"ankleR":{"x":30},"elbow":{"y":90}},{"elbow":{"y":90}},{"hipR":{"x":85},"kneeR":{"x":90},"hipL":{"x":-15},"kneeL":{"x":90},"ankleL":{"x":30},"elbow":{"y":90}},{"elbow":{"y":90}}],"moves":[1.0,1.0,1.0,1.0],"holds":[0.2,0,0.2,0],"support":"feet","props":["dumbbells"],"viewYaw":1.25}

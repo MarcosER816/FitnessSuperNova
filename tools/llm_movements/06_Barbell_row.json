@@ -1,0 +1,1 @@
+{"keys":[{"hip":{"x":75},"knee":{"x":25},"waist":{"x":20},"shoulder":{"x":70},"elbow":{"x":5,"y":180}},{"hip":{"x":75},"knee":{"x":25},"waist":{"x":20},"shoulder":{"x":-10,"z":20},"elbow":{"x":100,"y":180},"girdle":{"y":-15}}],"moves":[1.0,1.6],"holds":[0.1,0.3],"support":"feet","props":["barbell"],"viewYaw":1.25}
