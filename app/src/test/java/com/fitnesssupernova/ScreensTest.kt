@@ -13,6 +13,9 @@ import com.fitnesssupernova.data.AppData
 import com.fitnesssupernova.data.DoneSet
 import com.fitnesssupernova.data.Entry
 import com.fitnesssupernova.data.PLAN_REST
+import com.fitnesssupernova.data.Routine
+import com.fitnesssupernova.data.RoutineItem
+import com.fitnesssupernova.data.SetPlan
 import com.fitnesssupernova.data.Repository
 import com.fitnesssupernova.data.Session
 import com.fitnesssupernova.data.Severity
@@ -57,11 +60,11 @@ class ScreensTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    /** Six weeks of push/pull/legs history so the screens have something to show. */
+    /** Six weeks of arms/back/legs/abs/grip history so the screens have something to show. */
     private fun withHistory(d0: AppData): AppData {
         var d = d0.copy(stats = listOf(Stat(System.currentTimeMillis() - 30 * DAY, 82.0, 180.0), Stat(System.currentTimeMillis() - DAY, 80.5, 180.0)))
         val now = System.currentTimeMillis()
-        val order = listOf("seed_r_push", "seed_r_pull", "seed_r_legs", "seed_r_cardio")
+        val order = listOf("seed_r_arms", "seed_r_back", "seed_r_legs", "seed_r_abs", "seed_r_grip")
         var t = now - 42 * DAY
         var k = 0
         while (t < now - DAY) {
@@ -83,9 +86,11 @@ class ScreensTest {
         }
         return d.copy(
             injuries = mapOf("bic" to Severity.MILD, "bf" to Severity.MODERATE),
-            weekPlan = listOf("seed_r_push", PLAN_REST, "seed_r_pull", null, "seed_r_legs", null, PLAN_REST),
+            weekPlan = listOf("seed_r_arms", PLAN_REST, "seed_r_back", "seed_r_abs", "seed_r_legs", "seed_r_grip", PLAN_REST),
         )
     }
+
+    private fun lift(id: String, reps: Int, weight: Double) = RoutineItem(id, sets = List(3) { SetPlan(reps, weight) })
 
     @Test fun allScreens() {
         Body3DConfig.enabled = false
@@ -122,8 +127,13 @@ class ScreensTest {
         nav.push(Route.RoutineEdit("seed_r_legs")); shot("13_routine_edit"); nav.pop()
         nav.push(Route.RoutineImport()); shot("14_routine_import"); nav.pop()
 
-        // a full workout through the UI
-        rule.onNodeWithText("Pull day").performClick()
+        // a full workout through the UI (lifts only, so the steps below stay fixed), and a cardio routine
+        state.repo.upsertRoutine(Routine("t_pull", "Pull day", "Back, rear delts and biceps.", items = listOf(
+            lift("seed_pullup", 8, 0.0), lift("seed_row", 8, 50.0), lift("seed_facepull", 15, 15.0), lift("seed_curl", 10, 12.0))))
+        state.repo.upsertRoutine(Routine("t_cardio", "Easy cardio", "Zone 2 run with core finisher.", items = listOf(
+            RoutineItem("seed_run", sets = emptyList(), minutes = 25.0, intensity = 5.0, kmh = 9.0), lift("seed_crunch", 15, 20.0))))
+        rule.waitForIdle()
+        rule.onNodeWithText("Pull day").performScrollTo().performClick()
         rule.waitForIdle()
         if (rule.onAllNodesWithText("Start anyway").fetchSemanticsNodes().isNotEmpty()) {
             shot("15_recovery_dialog")
@@ -162,7 +172,7 @@ class ScreensTest {
 
         // cardio runner
         nav.switchTab(Tab.START)
-        rule.onNodeWithText("Easy cardio").performClick()
+        rule.onNodeWithText("Easy cardio").performScrollTo().performClick()
         rule.waitForIdle()
         if (rule.onAllNodesWithText("Start anyway").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithText("Start anyway").performClick()
         rule.onNodeWithText("Ignore and start").performClick()

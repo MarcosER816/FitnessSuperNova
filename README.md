@@ -193,6 +193,18 @@ standing side bend, cobra, neck side stretch, standing quad, seated forward fold
 butterfly. Data from before version 5 gets them once. "+ Add stretches" in the routine editor puts those that fit
 the routine's muscles at its end.
 
+## Starter routines
+
+Five routines, each starting with warm-ups and ending with stretches (`Seed.routines`):
+- **Arm day:** preacher curl, bar pressdown, Zottman curl, close-grip dip, cable kickback, diamond push-up.
+- **Back day:** pull-up, wide- and neutral-grip pulldowns, seated cable row, cable pullover, cable deadlift.
+- **Leg day:** back squat, deadlift, walking lunge, leg curl, calf raise.
+- **Grip:** dead hang (seconds as reps), Zottman curl, heavy cable deadlift, chin-up.
+- **Abs:** Roman chair leg raise, cable crunch.
+
+Data from before version 6 has all of its routines replaced by these once. Days of the weekly plan that pointed to a
+removed routine become empty.
+
 ## Feedback
 
 - **Messages** (`ui/Feedback.kt`): every save, delete and setting change answers with a short message near the

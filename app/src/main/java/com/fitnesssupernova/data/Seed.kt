@@ -169,16 +169,45 @@ object Seed {
     private fun lift(id: String, reps: Int, weight: Double, sets: Int = 3) =
         RoutineItem(exerciseId = id, sets = List(sets) { SetPlan(reps, weight) })
 
+    /** a warm-up or stretch as the routine editor adds it ([com.fitnesssupernova.engine.Warmups.item]) */
+    private fun light(id: String) = com.fitnesssupernova.engine.Warmups.item(exercises.first { it.id == id })
+
+    /** seconds held, logged as reps (dead hang) */
+    private fun hold(id: String, seconds: Int, sets: Int = 3) = RoutineItem(exerciseId = id, sets = List(sets) { SetPlan(seconds, 0.0) })
+
     val routines = listOf(
-        Routine("seed_r_push", "Push day", "Chest, shoulders and triceps.", items = listOf(
-            lift("seed_bench", 8, 60.0), lift("seed_ohp", 8, 35.0), lift("seed_lateral", 12, 8.0), lift("seed_pushdown", 12, 25.0))),
-        Routine("seed_r_pull", "Pull day", "Back, rear delts and biceps.", items = listOf(
-            lift("seed_pullup", 8, 0.0), lift("seed_row", 8, 50.0), lift("seed_facepull", 15, 15.0), lift("seed_curl", 10, 12.0))),
-        Routine("seed_r_legs", "Leg day", "Quads, hamstrings, glutes and calves.", items = listOf(
-            lift("seed_squat", 6, 80.0, 4), lift("seed_legcurl", 10, 40.0), lift("seed_lunge", 10, 12.0), lift("seed_calf", 12, 40.0))),
-        Routine("seed_r_cardio", "Easy cardio", "Zone 2 run with core finisher.", items = listOf(
-            RoutineItem("seed_run", sets = emptyList(), minutes = 25.0, intensity = 5.0, kmh = 9.0), lift("seed_crunch", 15, 20.0))),
+        Routine("seed_r_arms", "Arm day", "Biceps, triceps and forearms: warm-ups, curls and presses, then stretches.", items = listOf(
+            light("seed_wu_arm_pumps"), light("seed_wu_wrists"), light("seed_wu_shoulder_rot"),
+            lift("seed_preacher", 10, 25.0), lift("seed_pressdown_bar", 12, 30.0), lift("seed_zottman", 10, 10.0),
+            lift("seed_close_dip", 8, 0.0), lift("seed_kickback", 12, 10.0), lift("seed_diamond_pushup", 10, 0.0),
+            light("seed_st_triceps"), light("seed_st_wrist"), light("seed_st_cross_body"))),
+        Routine("seed_r_back", "Back day", "Lats, mid back and lower back: warm-ups, pulls and rows, then stretches.", items = listOf(
+            light("seed_wu_cat_cow"), light("seed_wu_arm_swings"), light("seed_wu_shoulder_rot"),
+            lift("seed_pullup", 6, 0.0), lift("seed_wide_pulldown", 10, 50.0), lift("seed_cable_row", 10, 45.0),
+            lift("seed_neutral_pulldown", 10, 45.0), lift("seed_cable_pullover", 12, 25.0), lift("seed_cable_deadlift", 10, 50.0),
+            light("seed_st_childs_pose"), light("seed_st_side_bend"), light("seed_st_cross_body"))),
+        Routine("seed_r_legs", "Leg day", "Quads, hamstrings, glutes and calves: warm-ups, squats and hinges, then stretches.", items = listOf(
+            light("seed_wu_leg_swings"), light("seed_wu_hip_opener"), light("seed_wu_air_squat"), light("seed_wu_bridge"),
+            lift("seed_squat", 6, 80.0, 4), lift("seed_deadlift", 6, 90.0), lift("seed_lunge", 10, 12.0),
+            lift("seed_legcurl", 10, 40.0), lift("seed_calf", 12, 40.0),
+            light("seed_st_quad"), light("seed_st_forward_fold"), light("seed_st_figure_four"), light("seed_st_butterfly"), light("seed_st_calf"))),
+        Routine("seed_r_grip", "Grip", "Hands and forearms: hangs, hammer curls and heavy holds, then stretches.", items = listOf(
+            light("seed_wu_wrists"), light("seed_wu_arm_pumps"),
+            hold("seed_deadhang", 30, 4), lift("seed_zottman", 10, 10.0), lift("seed_cable_deadlift", 8, 60.0),
+            lift("seed_chinup", 6, 0.0),
+            light("seed_st_wrist"), light("seed_st_triceps"))),
+        Routine("seed_r_abs", "Abs", "Abs and obliques: warm-ups, leg raises and crunches, then stretches.", items = listOf(
+            light("seed_wu_cat_cow"), light("seed_wu_twists"), light("seed_wu_dead_bug"),
+            lift("seed_roman_chair", 12, 0.0, 4), lift("seed_crunch", 15, 20.0, 4),
+            light("seed_st_cobra"), light("seed_st_side_bend"), light("seed_st_childs_pose"))),
     )
+
+    /** data version 6 replaced every routine with [routines] */
+    fun replaceRoutines(d: AppData, fromVersion: Int): AppData {
+        if (fromVersion >= 6) return d
+        val ids = routines.map { it.id }.toSet()
+        return d.copy(routines = routines, weekPlan = d.weekPlan.map { if (it == null || it == PLAN_REST || it in ids) it else null })
+    }
 
     /** starter exercises with their movements */
     /**

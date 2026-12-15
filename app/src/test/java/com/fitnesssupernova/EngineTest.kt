@@ -158,10 +158,10 @@ class EngineTest {
 
     @Test fun restingMusclesProduceSkipList() {
         val d0 = Seed.initial()
-        val push = d0.routines.first { it.title == "Push day" }
+        val arms = d0.routines.first { it.title == "Arm day" }
         val rec = MuscleRecord(baseline = 1.0, confirmed = true, overloadAt = System.currentTimeMillis() - DAY, lastTrained = System.currentTimeMillis() - DAY, lastRatio = 1.5)
-        val d = d0.copy(muscles = mapOf("pecs" to rec, "pecc" to rec, "trilat" to rec, "trimed" to rec, "trilong" to rec, "dela" to rec, "dell" to rec))
-        val v = Planner.evaluate(d, push)
+        val d = d0.copy(muscles = mapOf("bic" to rec, "brach" to rec, "brad" to rec, "trilat" to rec, "trimed" to rec, "trilong" to rec))
+        val v = Planner.evaluate(d, arms)
         assertTrue(v.avoid.isNotEmpty())
         assertTrue(v.verdict != Verdict.GO)
     }
@@ -174,6 +174,19 @@ class EngineTest {
         for (i in 0 until 7) {
             val a = plan[i]; val b = plan[(i + 1) % 7]
             if (a != null && a != PLAN_REST) assertFalse("same routine on consecutive days: $plan", a == b)
+        }
+    }
+
+    @Test fun version6ReplacesEveryRoutine() {
+        val old = Seed.initial().copy(routines = listOf(Routine("mine", "My day")), weekPlan = listOf("mine", PLAN_REST, "seed_r_legs", null, null, null, null))
+        val d = Seed.replaceRoutines(old, 5)
+        assertEquals(listOf("Arm day", "Back day", "Leg day", "Grip", "Abs"), d.routines.map { it.title })
+        assertEquals(listOf(null, PLAN_REST, "seed_r_legs", null, null, null, null), d.weekPlan)
+        assertEquals(old, Seed.replaceRoutines(old, 6))
+        // every item names a starter exercise; each routine starts with warm-ups and ends with stretches
+        d.routines.forEach { r ->
+            val types = r.items.map { i -> d.exercise(i.exerciseId)!!.type }
+            assertEquals(ExType.WARMUP, types.first()); assertEquals(ExType.STRETCH, types.last())
         }
     }
 

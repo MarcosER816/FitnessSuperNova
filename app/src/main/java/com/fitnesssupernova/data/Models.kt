@@ -194,8 +194,8 @@ data class Prefs(
 
 const val PLAN_REST = "REST"
 
-/** 2: starter exercises got the reworked movements (body positions, equipment, tempo); 3: 18 more starter exercises; 4: warm-ups for each muscle group; 5: stretches */
-const val DATA_VERSION = 5
+/** 2: starter exercises got the reworked movements (body positions, equipment, tempo); 3: 18 more starter exercises; 4: warm-ups for each muscle group; 5: stretches; 6: new starter routines (arms, back, legs, grip, abs) replace all routines */
+const val DATA_VERSION = 6
 
 @Serializable
 data class AppData(
