@@ -103,8 +103,10 @@ function colors(focus, selected) {
         const fr = m.frame(f);
         let cam = framing(m.view);
         // HAND=L or R: close-up of that hand (mid-hand of the wrist bone, posed)
-        if (process.env.HAND) {
-          const bi = process.env.HAND === 'L' ? 7 : 14, q = process.env.HAND === 'L' ? [0.3275, 0.81, 0.03] : [-0.3275, 0.81, 0.03];
+        // FOCUS=bone,x,y,z: close-up of that (rest-pose) point of a bone instead
+        if (process.env.HAND || process.env.FOCUS) {
+          const fo = process.env.FOCUS ? process.env.FOCUS.split(',').map(Number) : null;
+          const bi = fo ? fo[0] : process.env.HAND === 'L' ? 7 : 14, q = fo ? fo.slice(1) : process.env.HAND === 'L' ? [0.3275, 0.81, 0.03] : [-0.3275, 0.81, 0.03];
           const r = fr.rows.slice(bi * 12, bi * 12 + 12), at = k => r[k * 4] * q[0] + r[k * 4 + 1] * q[1] + r[k * 4 + 2] * q[2] + r[k * 4 + 3];
           cam = { ...cam, tx: at(0), ty: at(1), tz: at(2), dist: Number(process.env.HANDDIST || 0.55), pitch: Number(process.env.PITCH || 0.15) };
         }

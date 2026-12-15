@@ -138,6 +138,8 @@ object Baker {
 
     /** standing: balance with flat feet; kneeling: shins on the floor; upper back on a bench: feet flat; otherwise tilt as a whole */
     private fun settle(m: Movement, def: PoseDef, ms: Array<DoubleArray>, angles: Array<Angles>, rig: Rig) = when {
+        // leaning on an arm rest: the pad holds the upper arms still, so no balancing shift between frames
+        m.support == SUPPORT_FEET && def["body"] == null && "arm_rest" in m.props -> Stage.flatFeet(ms, angles)
         m.support == SUPPORT_FEET && def["body"] == null -> Stage.flatFeet(Stage.balance(ms), angles)
         m.support == SUPPORT_KNEES && def["body"] == null -> Stage.kneel(ms)
         m.support == SUPPORT_UPPER_BACK -> Stage.flatFeet(Stage.upperBack(ms, rig), angles)

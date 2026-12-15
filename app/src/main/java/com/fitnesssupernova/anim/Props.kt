@@ -419,15 +419,25 @@ object Props {
         val bi = Skeleton.index
         fun joint(k: String) = Poser.ap(f0[bi.getValue(k)], Skeleton.bones[bi.getValue(k)].p)
         val sh = mid(joint("shoulderL"), joint("shoulderR")); val el = mid(joint("elbowL"), joint("elbowR"))
-        val u = unit(sub(el, sh))
+        val len = norm(sub(el, sh)); val u = unit(sub(el, sh))
         val dn = doubleArrayOf(0.0, -1.0, 0.0)
         val n = unit(sub(dn, scale(u, dot(dn, u))).let { if (norm(it) < .1) doubleArrayOf(0.0, 0.0, -1.0) else it })
-        val c = add(add(sh, scale(sub(el, sh), .62)), scale(n, .085))
         val x = unit(cross(n, u))
-        val wide = norm(sub(joint("elbowL"), joint("elbowR"))) + .25
-        val base = add(c, scale(n, .04))
+        val wide = norm(sub(joint("elbowL"), joint("elbowR"))) + .2
+        // The top face sits under the backs of the upper arms (arm radius + a little), the pad is 4 cm thick
+        val top = .06; val thick = .04
+        // It starts where its back face clears the trunk (so it never cuts into the chest) and ends just
+        // above the elbows, so the forearms hang over its edge and curl freely
+        val trunk = Stage.points.filter { it.kind == Stage.TORSO }.map { Stage.pt(f0, it) to it.r + .005 }
+        fun clear(t: Double) = (-4..4).all { k ->
+            val q = add(add(sh, scale(u, t * len)), add(scale(n, top + thick), scale(x, wide * k / 8.0)))
+            trunk.all { (c, r) -> norm(sub(q, c)) > r } }
+        val t1 = .92
+        val t0 = generateSequence(.05) { it + .02 }.takeWhile { it < t1 - .3 }.firstOrNull { clear(it) } ?: (t1 - .3)
+        val c = add(add(sh, scale(u, (t0 + t1) / 2 * len)), scale(n, top + thick / 2))
+        val base = add(c, scale(n, thick / 2))
         return fun(f: Frame) {
-            f.boxAxes(PAD, c, x, wide, n, .07, u, .34)
+            f.boxAxes(PAD, c, x, wide, n, thick, u, (t1 - t0) * len)
             f.cylBetween(FRAME, base, doubleArrayOf(base[0], .03, base[2]), .03)
             f.box(FRAME, doubleArrayOf(base[0], .015, base[2]), .4, .03, .4)
             if (pulley != null) {
