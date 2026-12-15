@@ -84,7 +84,7 @@ function colors(focus, selected) {
   // same framing as BodyRenderer.frameView (portrait 540 × 960)
   const framing = v => { const half = Math.min(16, Math.atan(Math.tan(16 * Math.PI / 180) * 540 / 960) * 180 / Math.PI);
     return { tx: v[0], ty: v[1], tz: v[2], dist: Math.min(7, v[3] * .92 / Math.sin(half * Math.PI / 180)), pitch: .12,
-      yaw: process.env.YAW ? Number(process.env.YAW) : v[4], tissue: 0.85, deep: false }; };
+      yaw: process.env.YAW ? Number(process.env.YAW) : v[4], tissue: process.env.DEEP ? 0.6 : 0.85, deep: !!process.env.DEEP }; };
   const whole = { tx: 0, ty: 0.92, tz: 0, dist: 3.2, pitch: 0.08, yaw: 0, tissue: 0.85, deep: false };
   const motionDir = process.argv[3];
   if (motionDir) {
@@ -115,7 +115,7 @@ function colors(focus, selected) {
           cam = { ...cam, tx: at(0), ty: at(1), tz: at(2), dist: Number(process.env.HANDDIST || 0.55), pitch: Number(process.env.PITCH || 0.15) };
         }
         const err = await page.evaluate(([g, v, f2, n, mu, w, mo]) => window.render(g, v, f2, n, mu, w, mo),
-          [glb, vs, fs_, muscles.length, colors(), cam, fr]);
+          [glb, vs, fs_, muscles.length, colors(process.env.GROUP), cam, fr]);
         if (err) console.log(name, 'GL error', err);
         await page.screenshot({ path: path.join(out, `${name}_${String(Math.round(ph * 100)).padStart(3, '0')}.png`) });
       }
