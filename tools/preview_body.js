@@ -8,7 +8,8 @@ const out = process.argv[2] || 'preview';
 fs.mkdirSync(out, { recursive: true });
 
 const catalog = fs.readFileSync(path.join(root, 'app/src/main/java/com/fitnesssupernova/data/MuscleCatalog.kt'), 'utf8');
-const muscles = [...catalog.matchAll(/Muscle\("(\w+)", "[^"]*", MuscleGroup\.(\w+)/g)].map(m => ({ id: m[1], group: m[2] }));
+const muscles = [...catalog.matchAll(/Muscle\("(\w+)", "[^"]*", MuscleGroup\.(\w+)[\s\S]*?color = 0x([0-9A-F]+), shade = (\d)/g)]
+  .map(m => ({ id: m[1], group: m[2], color: parseInt(m[3], 16) & 0xFFFFFF, shade: +m[4] }));
 
 const page_src = `<!doctype html><body style="margin:0;background:#0D0F14"><canvas id=c width=540 height=960></canvas><script>
 function parseGlb(buf){const dv=new DataView(buf);let o=12,json,bin;while(o<buf.byteLength){const len=dv.getUint32(o,true),t=dv.getUint32(o+4,true);
@@ -60,9 +61,12 @@ const hex = c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, 
 const lerp = (a, b, k) => { const ch = s => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s; return ch(16) | ch(8) | ch(0); };
 const LEVELS = [0x6B7280, 0xEF4444, 0xEAB308, 0x22C55E, 0x3B82F6, 0xA855F7];
 const DARK = 0x15171D;
+const SHADE_K = [0, 0.16, -0.16, 0.3, -0.28];  // BodyRenderer.shade
+const shade = (c, s) => { const k = SHADE_K[s]; return k >= 0 ? lerp(c, 0xFFFFFF, k) : lerp(c, 0, -k); };
 function colors(focus, selected) {
   return muscles.flatMap((m, i) => {
-    let c = LEVELS[(i * 7) % 6];
+    // ANATOMY=1: every muscle its own colour (the app's "Anatomy colours"); else a mix of status colours, shaded
+    let c = process.env.ANATOMY ? m.color : shade(LEVELS[(i * 7) % 6], m.shade);
     if (focus && m.group !== focus) c = lerp(c, DARK, 0.78);
     if (selected) c = m.id === selected ? lerp(c, 0xFFFFFF, 0.25) : lerp(c, DARK, 0.4);
     return hex(c);

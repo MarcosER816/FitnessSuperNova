@@ -157,6 +157,16 @@ fun SettingsHome() {
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
             }
         }
+        CardBox(Modifier.fillMaxWidth().entrance(2)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Anatomy colours", color = p.text, style = MaterialTheme.typography.titleMedium)
+                    Dim("Every muscle on the 3D body in its own colour, like an anatomy atlas. Off: muscles show their status colours (each a slightly different shade of it).")
+                }
+                Switch(prefs.anatomyColors, { haptic(false); app.repo.setPrefs(prefs.copy(anatomyColors = it)); app.notify(if (it) "Each muscle now has its own colour" else "Muscles show their status colours again", NoticeKind.INFO) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
+            }
+        }
         NavRow(Icons.Filled.CalendarMonth, "Weekly routine", "Plan each day and check recovery conflicts", 3) { app.nav.push(Route.WeeklyPlan()) }
         NavRow(Icons.Filled.Healing, "Injuries", "Mark injured muscles on the body", 4) { app.nav.push(Route.Injuries()) }
         NavRow(Icons.Filled.FitnessCenter, "My equipment",

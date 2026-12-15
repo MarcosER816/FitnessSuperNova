@@ -44,6 +44,7 @@ fun bodyProps(p: Palette, d: AppData) = BodyProps(
     defaultColor = d.prefs.colors.grey.toInt(),
     background = d.prefs.colors.background.toInt(),
     blinkColor = d.prefs.colors.blue.toInt(),
+    anatomy = d.prefs.anatomyColors,
 )
 
 /** Chip on a 3D view that peels away the superficial muscles. */

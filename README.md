@@ -46,6 +46,10 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 - **Recovery:** 48 h after a hard session, 72 h above about 7 effective sets, 96 h above about 12.
 - **Effective sets:** a set counts 1 for the main muscles (share at least 35 % of the exercise's biggest share) and 0.5 for helpers (15–35 %) (Pelland 2024). Shares are relative because one movement spreads over several heads, e.g. the four quadriceps in a squat. The weekly target is 10–20 sets (Schoenfeld 2017).
 
+## Muscle colours
+
+Each muscle in the catalogue has its own colour (`Muscle.color`) and a shade (`Muscle.shade`, 0–4). `gen_body_glb.py` picks both so that muscles that touch on the mesh look as different as possible. By default the 3D body shows status colours, and each muscle gets a lighter or darker version of its status colour by its shade, so neighbours with the same status can still be told apart. With Settings → Anatomy colours on, every muscle shows its own colour, like an anatomy atlas. The plantaris stays visible in the deep layer, even though it is sculpted above layer 1 (`SHOW_DEEP` in `tools/export_reference.js`).
+
 ## Strain from movements
 
 `engine/MovementStrain.kt` turns an exercise's movement and the weight into strain per muscle, with the same

@@ -234,6 +234,55 @@ def f(x):
     return f"{x:.4f}f"
 
 
+def neighbours(A, n):
+    """muscle pairs that touch on the cut mesh (the same point with two labels), on either layer"""
+    adj = [set() for _ in range(n)]
+    for pk, mk in (("POSITION", "_MUSC"), ("_POSITION_DEEP", "_MUSC_DEEP")):
+        q = np.round(A[pk].astype(np.float64) / 1e-6).astype(np.int64)
+        _, g = np.unique(q, axis=0, return_inverse=True)
+        lab = A[mk][:, 0].astype(np.int64)
+        pairs = np.unique(np.stack([g.ravel(), lab], 1), axis=0)
+        start = np.flatnonzero(np.r_[True, pairs[1:, 0] != pairs[:-1, 0]])
+        for a, b in zip(start, np.r_[start[1:], len(pairs)]):
+            ls = [x for x in pairs[a:b, 1] if x < n]
+            for x in ls:
+                adj[x].update(y for y in ls if y != x)
+    return adj
+
+
+SHADES = 5
+
+
+def muscle_colors(adj):
+    """every muscle its own colour, as far as possible from the muscles it touches: an atlas colour (hue and
+    tone), and a shade 0..SHADES-1 the app uses to tell neighbours apart inside a status colour"""
+    import colorsys
+    n = len(adj)
+    cand = []
+    for t, (sat, val) in enumerate(((.62, .86), (.5, .62), (.38, .95))):
+        for h in range(30):
+            cand.append(colorsys.hsv_to_rgb(((h + t / 3) / 30) % 1, sat, val))
+    cand = np.array(cand)
+    lin = lambda c: np.array(c) ** 2.2 * np.array([.30, .59, .11]) ** .5  # roughly perceptual distance
+    order = sorted(range(n), key=lambda i: -len(adj[i]))
+    atlas, shade, used = [None] * n, [0] * n, set()
+    for i in order:
+        best, score = None, -1
+        for j, c in enumerate(cand):
+            if j in used: continue
+            near = [atlas[k] for k in adj[i] if atlas[k] is not None]
+            d = min([np.linalg.norm(lin(c) - lin(cand[x])) for x in near] + [9])
+            d2 = min([np.linalg.norm(lin(c) - lin(cand[x])) for x in used] + [9])  # and from every other muscle
+            sc = d + .25 * d2
+            if sc > score: best, score = j, sc
+        atlas[i] = best; used.add(best)
+        taken = [shade[k] for k in adj[i] if k in order[:order.index(i)]]
+        shade[i] = min(range(SHADES), key=lambda s: (taken.count(s), s))
+    argb = [0xFF000000 | int(round(cand[j][0] * 255)) << 16 | int(round(cand[j][1] * 255)) << 8 | int(round(cand[j][2] * 255))
+            for j in atlas]
+    return argb, shade
+
+
 def write_catalog(path, muscles):
     lines = []
     for m in muscles:
@@ -242,7 +291,7 @@ def write_catalog(path, muscles):
         al = ", ".join(kstr(a) for a in m["aliases"])
         lines.append(
             f'        Muscle({kstr(m["id"])}, {kstr(m["name"])}, MuscleGroup.{m["group"]}, listOf({part}),\n'
-            f'            subNames = listOf({al}), deep = {str(m["deep"]).lower()},\n'
+            f'            subNames = listOf({al}), deep = {str(m["deep"]).lower()}, color = 0x{m["color"]:08X}, shade = {m["shade"]},\n'
             f'            action = {kstr(m["action"])},\n'
             f'            attachments = {kstr(m["attach"])},\n'
             f'            training = {kstr(m["train"])}),')
@@ -277,6 +326,10 @@ data class Muscle(
     /** origin → insertion */
     val attachments: String = "",
     val training: String = "",
+    /** its own colour (ARGB), different from the muscles it touches */
+    val color: Long = 0xFF9CA3AFL,
+    /** 0..{SHADES - 1}: lighter or darker version of a status colour, so touching muscles still look different */
+    val shade: Int = 0,
 )
 
 enum class MuscleGroup(val label: String) {{
@@ -386,7 +439,7 @@ def main():
     import muscle_borders
     dist, idx = cKDTree(V["S"]["P"]).query(Pd, 6)
     w = 1 / (dist + 1e-4); w /= w.sum(1, keepdims=True)
-    hidden = [x[0] for x in meta["defs"] if x[1] >= 2]
+    hidden = meta["deepHidden"]
     F = [muscle_borders.height_fields(keys, cat, hid, V["cK"], V["cH"], V[v]["P"], V["P0"], V["Gn"], V[v]["Id"][:, 0].astype(int),
                                       meta["fs"], (idx, w)) for v, hid in (("S", []), ("Dp", hidden))]
     A, tri = muscle_borders.refine(A, tri, F)
@@ -396,6 +449,8 @@ def main():
         local = np.array([[remap[v] for v in t] for t in faces], np.uint32)
         parts.append(({k: v[order] for k, v in A.items()}, local))
     size = write_glb(os.path.join(ROOT, "app/src/main/assets/body.glb"), parts)
+    for m, c, sh in zip(muscles, *muscle_colors(neighbours(A, len(cat)))):
+        m["color"], m["shade"] = c, sh
     write_catalog(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/data/MuscleCatalog.kt"), muscles)
     write_skeleton(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/anim/Skeleton.kt"),
                    json.load(open(os.path.join(d, "skeleton.json"))), cat)

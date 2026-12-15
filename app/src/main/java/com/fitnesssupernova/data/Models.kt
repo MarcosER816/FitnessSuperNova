@@ -187,6 +187,8 @@ data class Prefs(
     val restTimer: Boolean = true,
     /** work out muscle strain from the exercise's movement and the weight (engine/MovementStrain.kt) */
     val movementStrain: Boolean = true,
+    /** 3D body: every muscle in its own anatomy colour ([com.fitnesssupernova.data.Muscle.color]) instead of status colours */
+    val anatomyColors: Boolean = false,
     val colors: AppColors = AppColors(),
 )
 

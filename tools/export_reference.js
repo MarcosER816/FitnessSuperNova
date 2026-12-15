@@ -11,9 +11,12 @@ const fs = require('fs'), path = require('path');
   if (!html.includes(hook)) throw new Error('hook not found');
   // after the normal (superficial) surface, also build the "deep layer": every muscle sculpted
   // above layer 1 hidden, so the deep muscles underneath become the visible surface
-  html = html.replace(hook, hook + `{const b=BODY,cp=a=>a.slice();const S={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
-    for(const d of DEF)if(d[1]>=2)hidden.add(d[0]);surface();const Dp={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
-    hidden.clear();surface();window.__EXP={BODY,S,Dp,KEYS,INFO,GROUPS,DEF,SKEL:{bones:BONES.map(b=>({k:b.k,n:b.n||'',t:b.t||'',sx:b.sx||0,p:b.p,par:b.par,end:b.end||null,src:b.src||'',div:b.div||1})),joints:JT}};window.__FK=(d,act)=>{ACT=new Set(act||[]);const T=target(d);BONES.forEach((b,i)=>{b.a={x:0,y:0,z:0};Object.assign(b.a,T[i])});poseChanged();const r={bm:Array.from(BM),msf:Array.from(MSF.slice(0,KEYS.length*2)),a:BONES.map(b=>({...b.a}))};ACT=new Set();BONES.forEach(b=>b.a={x:0,y:0,z:0});poseChanged();return r};}`);
+  // muscles sculpted above layer 1 that stay in the deep layer anyway (the plantaris lies on the soleus,
+  // under the calves: hidden with them it would never show)
+  const SHOW_DEEP = ['plant'];
+  html = html.replace(hook, hook + `const SHOW_DEEP=${JSON.stringify(SHOW_DEEP)};{const b=BODY,cp=a=>a.slice();const S={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
+    for(const d of DEF)if(d[1]>=2&&!SHOW_DEEP.includes(d[0]))hidden.add(d[0]);const HID=[...hidden];surface();const Dp={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
+    hidden.clear();surface();window.__EXP={BODY,S,Dp,HID,KEYS,INFO,GROUPS,DEF,SKEL:{bones:BONES.map(b=>({k:b.k,n:b.n||'',t:b.t||'',sx:b.sx||0,p:b.p,par:b.par,end:b.end||null,src:b.src||'',div:b.div||1})),joints:JT}};window.__FK=(d,act)=>{ACT=new Set(act||[]);const T=target(d);BONES.forEach((b,i)=>{b.a={x:0,y:0,z:0};Object.assign(b.a,T[i])});poseChanged();const r={bm:Array.from(BM),msf:Array.from(MSF.slice(0,KEYS.length*2)),a:BONES.map(b=>({...b.a}))};ACT=new Set();BONES.forEach(b=>b.a={x:0,y:0,z:0});poseChanged();return r};}`);
   const tmp = path.join(out, 'page.html');
   fs.writeFileSync(tmp, html);
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -24,7 +27,7 @@ const fs = require('fs'), path = require('path');
   await page.waitForFunction(() => window.__EXP, null, { timeout: 600000, polling: 1000 });
   const meta = await page.evaluate(() => {
     const e = window.__EXP, b = e.BODY;
-    return { keys: e.KEYS, info: e.INFO, groups: e.GROUPS, nv: b.nv, ni: b.I.length, fs: b.FS,
+    return { keys: e.KEYS, info: e.INFO, groups: e.GROUPS, nv: b.nv, ni: b.I.length, fs: b.FS, deepHidden: e.HID,
       defs: e.DEF.map(d => [d[0], d[1], !!d[2].tendon]) };
   });
   fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify(meta));

@@ -41,6 +41,8 @@ data class BodyProps(
     val frameMotion: Boolean = true,
     /** who keeps the movement's time (follow-along in a workout); null = it loops from when it appears */
     val clock: MotionClock? = null,
+    /** every muscle in its own anatomy colour instead of [colors] / [defaultColor] */
+    val anatomy: Boolean = false,
 )
 
 /** Muscle positions for the camera, from the catalogue's fitted ellipsoids. */
@@ -406,7 +408,7 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
 
         /** Colour of one muscle under the given props (blinkK = blink phase 0..1). */
         fun muscleColor(p: BodyProps, m: Muscle, blinkK: Float): Int {
-            var c = p.colors[m.id] ?: p.defaultColor
+            var c = if (p.anatomy) m.color.toInt() else shade(p.colors[m.id] ?: p.defaultColor, m.shade)
             val inFocus = p.focusGroup == null || m.group == p.focusGroup
             if (p.blink != null) {
                 c = if (m.id == p.blink) lerpColor(p.defaultColor, p.blinkColor, blinkK) else lerpColor(p.defaultColor, DARK, 0.55f)
@@ -417,6 +419,14 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
                 c = if (m.id == p.selected) lerpColor(c, 0xFFFFFFFF.toInt(), 0.25f) else lerpColor(c, DARK, 0.4f)
             }
             return c
+        }
+
+        /** lightness steps of a status colour by [Muscle.shade], so muscles that touch never share the exact colour */
+        private val SHADE_K = floatArrayOf(0f, 0.16f, -0.16f, 0.3f, -0.28f)
+
+        fun shade(c: Int, s: Int): Int {
+            val k = SHADE_K[s.coerceIn(0, SHADE_K.size - 1)]
+            return if (k >= 0) lerpColor(c, 0xFFFFFFFF.toInt(), k) else lerpColor(c, 0xFF000000.toInt(), -k)
         }
 
         fun lerpColor(a: Int, b: Int, k: Float): Int {
