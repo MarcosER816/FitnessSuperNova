@@ -16,7 +16,7 @@ void main() {
     vec3 h = normalize(l1 + v);
     float spec = pow(max(dot(n, h), 0.0), 36.0) * 0.2;
     float ao = mix(0.35, 1.0, vAo);
-    // a thin dark line where one muscle meets the next, like the paint of an anatomy plate
-    float line = 1.0 - smoothstep(0.5, 2.2, vEdge);
-    gl_FragColor = vec4((vC * (d + hemi) * ao + vec3(spec + rim * 0.5) * ao) * (1.0 - 0.6 * line), 1.0);
+    // a thin dark line along the muscle's own edge, like the paint of an anatomy plate
+    float line = 1.0 - smoothstep(0.3, 1.6, vEdge);
+    gl_FragColor = vec4((vC * (d + hemi) * ao + vec3(spec + rim * 0.5) * ao) * (1.0 - 0.5 * line), 1.0);
 }

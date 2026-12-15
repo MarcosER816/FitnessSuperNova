@@ -2,14 +2,14 @@
 """Bakes the anatomy from tools/muscle_reference.html into the app.
 
   node tools/export_reference.js /abs/export-dir      # runs the page headless, dumps its sculpted surface
-  python3 tools/gen_body_glb.py /abs/export-dir       # needs numpy, scipy, pyfqmr (then runs muscle_borders.py)
+  python3 tools/gen_body_glb.py /abs/export-dir       # needs numpy, scipy, pyfqmr; borders via muscle_borders.py
 
 Writes
   app/src/main/assets/body.glb   one continuous body surface, split into <65k-vertex chunks.
       Per vertex, for the superficial surface and for the "deep layer" (muscles above layer 1
       hidden, so deep muscles show): POSITION/NORMAL, COLOR_0 (rgb base, a = ambient occlusion)
       and _MUSC (x = catalogue index or 255, y = how much the vertex is muscle 0..255, z = distance to the
-      nearest muscle border, see tools/muscle_borders.py, which runs at the end).
+      nearest muscle border; borders cut by tools/muscle_borders.py).
       Deep-layer attributes are _POSITION_DEEP, _NORMAL_DEEP, _COLOR_DEEP, _MUSC_DEEP.
       Skinning (shared by both variants): JOINTS_0 / WEIGHTS_0, four bones per vertex.
       Muscle bulge: _BULGE (xyz = rest-pose push direction × amount / BULGE_SCALE) and _BULGE_N
@@ -60,7 +60,8 @@ def load(d):
     I = np.fromfile(os.path.join(d, "I.bin"), np.uint32).reshape(-1, 3)
     V = {v: {k: r(f"{v}_{k}", c) for k, c in (("P", 3), ("N", 3), ("C", 4), ("D", 4), ("Id", 1), ("G4", 4), ("Gr", 3))}
          for v in ("S", "Dp")}
-    V["BJ"] = r("BJ", 4); V["BW"] = r("BW", 4)
+    V["BJ"] = r("BJ", 4); V["BW"] = r("BW", 4); V["P0"] = r("P0", 3); V["Gn"] = r("Gn", 3); V["cH"] = r("cH", 3)
+    V["cK"] = np.fromfile(os.path.join(d, "cK.bin"), np.int16).reshape(-1, 3).astype(np.int64)
     return meta, I, V
 
 
@@ -293,7 +294,7 @@ object MuscleCatalog {{
 {chr(10).join(lines)}
     )
 
-    private val byId = muscles.associateBy {{ it.id }}
+    val byId = muscles.associateBy {{ it.id }}
     private val index = muscles.withIndex().associate {{ it.value.id to it.index }}
     fun get(id: String): Muscle? = byId[id]
     fun name(id: String): String = byId[id]?.name ?: id
@@ -378,22 +379,27 @@ def main():
     J, W = skin(V, near)
     sB, sBn = bulge(V["S"], near)
     dB, dBn = bulge(V["Dp"], near)
+    A = {"POSITION": sP, "NORMAL": sN, "COLOR_0": sC, "_MUSC": sM,
+         "_POSITION_DEEP": dP, "_NORMAL_DEEP": dN, "_COLOR_DEEP": dC, "_MUSC_DEEP": dM,
+         "JOINTS_0": J, "WEIGHTS_0": W, "_BULGE": sB, "_BULGE_N": sBn, "_BULGE_DEEP": dB, "_BULGE_N_DEEP": dBn}
+    # cut the muscle borders where the reference's muscles are equally high (tools/muscle_borders.py)
+    import muscle_borders
+    dist, idx = cKDTree(V["S"]["P"]).query(Pd, 6)
+    w = 1 / (dist + 1e-4); w /= w.sum(1, keepdims=True)
+    hidden = [x[0] for x in meta["defs"] if x[1] >= 2]
+    F = [muscle_borders.height_fields(keys, cat, hid, V["cK"], V["cH"], V[v]["P"], V["P0"], V["Gn"], V[v]["Id"][:, 0].astype(int),
+                                      meta["fs"], (idx, w)) for v, hid in (("S", []), ("Dp", hidden))]
+    A, tri = muscle_borders.refine(A, tri, F)
     parts = []
-    for faces, remap in chunks(tri, len(sP)):
+    for faces, remap in chunks(tri, len(A["POSITION"])):
         order = np.array(sorted(remap, key=remap.get))
         local = np.array([[remap[v] for v in t] for t in faces], np.uint32)
-        parts.append(({"POSITION": sP[order], "NORMAL": sN[order], "COLOR_0": sC[order], "_MUSC": sM[order],
-                       "_POSITION_DEEP": dP[order], "_NORMAL_DEEP": dN[order], "_COLOR_DEEP": dC[order], "_MUSC_DEEP": dM[order],
-                       "JOINTS_0": J[order], "WEIGHTS_0": W[order], "_BULGE": sB[order], "_BULGE_N": sBn[order],
-                       "_BULGE_DEEP": dB[order], "_BULGE_N_DEEP": dBn[order]}, local))
+        parts.append(({k: v[order] for k, v in A.items()}, local))
     size = write_glb(os.path.join(ROOT, "app/src/main/assets/body.glb"), parts)
-    # smooth borders between the painted muscles, cut into the mesh, plus the border distance for the outline
-    import muscle_borders
-    muscle_borders.main(os.path.join(ROOT, "app/src/main/assets/body.glb"))
     write_catalog(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/data/MuscleCatalog.kt"), muscles)
     write_skeleton(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/anim/Skeleton.kt"),
                    json.load(open(os.path.join(d, "skeleton.json"))), cat)
-    print(f"body.glb: {len(sP)} vertices, {len(tri)} triangles, {len(parts)} chunks, {size / 1e6:.1f} MB; {len(muscles)} muscles "
+    print(f"body.glb: {len(A['POSITION'])} vertices, {len(tri)} triangles, {len(parts)} chunks, {size / 1e6:.1f} MB; {len(muscles)} muscles "
           f"({sum(m['deep'] for m in muscles)} deep)")
 
 

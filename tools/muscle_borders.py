@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Clean, smooth borders between the painted muscles of app/src/main/assets/body.glb.
+"""Muscle borders of app/src/main/assets/body.glb, cut where the muscles are built to meet.
 
-  python3 tools/muscle_borders.py [path/to/body.glb]      # rewrites it in place; needs numpy, scipy
+  python3 tools/gen_body_glb.py <export-dir>     # the normal way: calls height_fields() and refine()
+  python3 tools/muscle_borders.py [body.glb]     # fallback on a plain body.glb: smooths the painted labels
 
-Every vertex of the body carries the muscle it belongs to, so the paint changes from one muscle to the next
-across whole triangles: the borders come out as saw teeth, with lone specks where the labels were noisy.
-This step
-  1. smooths each muscle's region over the surface (a few rounds of neighbour averaging of the one-hot
-     labels), which removes the specks and rounds the teeth off, then weighs each muscle so it keeps about
-     the area it had (thin strips would otherwise be smoothed away);
-  2. cuts every triangle the smoothed border crosses along it (where two muscles' smoothed values are equal),
-     for the superficial and the deep layer together, and gives each piece its own vertices, so the paint
-     stops exactly at a smooth line instead of bleeding across a triangle;
-  3. stores, per vertex and layer, the distance to the nearest border (in 0.2 mm, capped at 255) in _MUSC.z,
-     which the shader turns into a thin dark line between muscles, like the paint of an anatomy plate.
+The reference (tools/muscle_reference.html) builds every muscle as a height over the bare body; the highest one
+is the surface and its muscle paints the vertex, and a muscle ends where its height drops under the paint
+threshold. Painting whole vertices gives saw-tooth borders on the coarser app mesh, so this step
+  1. carries the muscles' heights (not their labels) to the app's vertices: per vertex one value per muscle,
+     plus "no muscle" at the paint threshold; tendons count as no muscle. Hands and feet, sculpted with fixed
+     labels in the reference, keep those labels;
+  2. cuts every triangle where two of those values are equal (the border the reference's construction puts
+     there), for the superficial and the deep layer together, gives each piece its own vertices so the paint
+     stops at that line, and slides the cut points along their edges so the line does not zigzag between them;
+  3. stores, per vertex and layer, the distance to the nearest border (in 0.2 mm, capped at 255) in _MUSC.z;
+     the shader draws a thin dark line from it, on each muscle's own side of the border only.
 _MUSC / _MUSC_DEEP become VEC4: x muscle index (255 = none), y how much muscle (0..255), z border distance, w 0.
-gen_body_glb.py runs this after writing body.glb. Running it twice smooths the regions a little more.
 """
 import json, os, struct, sys
 import numpy as np
@@ -23,7 +23,9 @@ from scipy.sparse import coo_matrix
 from scipy.spatial import cKDTree
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), ".."))
-SMOOTH_ROUNDS = 5
+SMOOTH_SIGMA = 0.006   # metres: how far the fallback's label smoothing reaches
+SMOOTH_RADIUS = 0.017
+RELAX_ROUNDS = 30      # straightening passes over the border lines
 EDGE_UNIT = 0.0002  # metres per step of _MUSC.z
 CTYPE = {5126: np.float32, 5122: np.int16, 5121: np.uint8, 5123: np.uint16, 5125: np.uint32}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -66,17 +68,23 @@ def merge(parts):
     return {k: v[first] for k, v in A.items()}, inv[I]
 
 
-def fields(labels, I, n_cls):
-    """per vertex, how much of each label is around it (one-hot averaged with the neighbours a few times)"""
+def fields(labels, P, N, n_cls):
+    """
+    Per vertex, how much of each label is around it: a Gaussian average (by distance on the body, not by mesh
+    hops, so uneven triangles don't make spikes) of the one-hot labels of the vertices nearby that face the
+    same way (the other thigh or a finger next to this one doesn't count).
+    """
     n = len(labels)
-    e = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]])
-    e = np.concatenate([e, e[:, ::-1], np.stack([np.arange(n)] * 2, 1)])
-    W = coo_matrix((np.ones(len(e), np.float32), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr()
-    W.data[:] = 1.0
-    W = coo_matrix(W.multiply(1.0 / np.asarray(W.sum(1)))).tocsr()
+    tree = cKDTree(P)
+    pairs = tree.query_pairs(SMOOTH_RADIUS, output_type="ndarray")
+    i, j = pairs[:, 0], pairs[:, 1]
+    d2 = ((P[i] - P[j]) ** 2).sum(1)
+    w = np.exp(-d2 / (2 * SMOOTH_SIGMA ** 2)) * np.clip((N[i] * N[j]).sum(1), 0, 1)
+    W = coo_matrix((np.concatenate([w, w, np.ones(n)]), (np.concatenate([i, j, np.arange(n)]), np.concatenate([j, i, np.arange(n)]))),
+                   shape=(n, n)).tocsr()
     F = np.zeros((n, n_cls), np.float32); F[np.arange(n), labels] = 1
-    for _ in range(SMOOTH_ROUNDS):
-        F = W @ F
+    F = W @ F
+    F /= F.sum(1, keepdims=True)
     # smoothing alone eats thin strips (a narrow muscle between two wide ones): weigh each label so it keeps
     # about as many vertices as it had, which moves the smooth border back out to where the paint was
     want = np.bincount(labels, minlength=n_cls).astype(np.float64)
@@ -85,6 +93,49 @@ def fields(labels, I, n_cls):
         got = np.bincount((F * k).argmax(1), minlength=n_cls).astype(np.float64)
         k *= np.where(want > 0, np.clip((want + 1) / (got + 1), .5, 2.0) ** .5, 1).astype(np.float32)
     return F * k
+
+
+# the reference paints a vertex as muscle where sst(.0006, .0035, height) > .3: that height
+MUSCLE_FROM = 0.0006 + 0.0029 * 0.3735
+FLOOR = 0.001  # a muscle that is not among a vertex's three highest sits at least this much under them
+
+
+def height_fields(keys, cat, hidden, cK, cH, P, P0, Gn, Id, fs, at, k=6):
+    """the fields the reference builds its muscles from, at the points `at` (indices of the nearest `k` reference
+    vertices, and their weights): every muscle is a height over the bare body and the highest one is the surface,
+    so a border is where two muscles are equally high and the muscle ends where its height drops under
+    MUSCLE_FROM. Tendons and fascia count as "no muscle". Hands and feet are sculpted with fixed labels: there
+    the label is the field."""
+    n = len(cat) + 1; none = n - 1
+    col = np.array([cat.index(x) if x in cat else none for x in keys] + [none])  # [-1] -> none
+    nv = len(P)
+    Hf = ((P - P0) * Gn).sum(1) / np.maximum((Gn * Gn).sum(1), 1e-12)
+    ok = (cK >= 0) & ~np.isin(cK, [keys.index(h) for h in hidden])
+    h = np.where(ok, cH, -np.inf)
+    top = h.max(1)
+    h = h + np.where(np.isfinite(top), Hf - top, 0)[:, None]  # the surface sits at the top muscle's height
+    c = col[np.where(ok, cK, -1)]
+    tendon = ok & (c == none)
+    none_v = np.maximum(MUSCLE_FROM, np.where(tendon, h, -np.inf).max(1))
+    mus = ok & ~tendon
+    hand = np.arange(nv) >= fs  # fixed labels
+    lab = col[np.where(Id >= 0, Id, -1)]
+    h = np.where(hand[:, None], -np.inf, np.where(mus, h, -np.inf))
+    none_v = np.where(hand, np.where(lab == none, MUSCLE_FROM + FLOOR, MUSCLE_FROM - FLOOR), none_v)
+    floor = np.minimum(np.where(np.isfinite(h), h, np.inf).min(1), none_v) - FLOOR
+    floor = np.where(hand, MUSCLE_FROM - FLOOR, floor)
+    idx, w = at
+    F = (w * floor[idx]).sum(1)[:, None].repeat(n, 1)
+    rows = np.arange(len(idx))
+    for j in range(k):
+        v = idx[:, j]; wj = w[:, j]
+        np.add.at(F, (rows, np.full(len(rows), none)), wj * (none_v[v] - floor[v]))
+        for r in range(3):
+            m = np.isfinite(h[v, r])
+            np.add.at(F, (rows[m], c[v[m], r]), wj[m] * (h[v[m], r] - floor[v[m]]))
+        hm = hand[v] & (lab[v] != none)
+        np.add.at(F, (rows[hm], lab[v[hm]]), wj[hm] * 2 * FLOOR)
+    return F
 
 
 def clip(poly, g):
@@ -114,11 +165,68 @@ def regions(poly, F3, present):
     return out
 
 
-def refine(A, I):
-    n_s = int(A["_MUSC"][:, 0][A["_MUSC"][:, 0] != 255].max()) + 2
-    ls = A["_MUSC"][:, 0].astype(np.int64); ls[ls == 255] = n_s - 1
-    ld = A["_MUSC_DEEP"][:, 0].astype(np.int64); ld[ld == 255] = n_s - 1
-    Fs, Fd = fields(ls, I, n_s), fields(ld, I, n_s)
+def relax(A, keys, per_tri, C, Wt):
+    """iso-lines through a coarse mesh zigzag: slide every border point along its edge (and every point where three
+    muscles meet inside its triangle) toward the middle of its neighbours on the border line, so the line runs
+    straight while it still crosses the same edges"""
+    labs = {}
+    for (g, s, d) in keys:
+        if g[0] != "v":
+            labs.setdefault(g, [set(), set()]); labs[g][0].add(s); labs[g][1].add(d)
+    new = {}
+    for layer, pos in ((0, "POSITION"), (1, "_POSITION_DEEP")):
+        pts = [g for g, l in labs.items() if len(l[layer]) > 1 and len(l[1 - layer]) == 1]
+        ix = {g: i for i, g in enumerate(pts)}
+        nb = [set() for _ in pts]
+        for seen in per_tri:
+            on = [g for g in seen if g in ix]
+            for x in on:
+                for y in on:
+                    lx, ly = labs[x][layer], labs[y][layer]
+                    if x != y and (lx == ly and len(lx) == 2 or len(lx) == 2 and lx < ly):
+                        nb[ix[x]].add(ix[y]); nb[ix[y]].add(ix[x])
+        P = A[pos].astype(np.float64)
+        T = np.array([[g[1], g[2], g[2]] if g[0] == "e" else list(g[1]) for g in pts])
+        W = np.array([[1 - g[3], g[3], 0] if g[0] == "e" else list(g[2]) for g in pts], np.float64)
+        edge = np.array([g[0] == "e" for g in pts])
+        ok = np.array([len(n) == (2 if g[0] == "e" else 3) for g, n in zip(pts, nb)])
+        n3 = np.array([sorted(n) + [i] * (3 - len(n)) if ok[i] else [i] * 3 for i, n in enumerate(nb)])
+        cnt = np.where(edge, 2, 3)[:, None]
+        V = P[T]  # corners
+        for _ in range(RELAX_ROUNDS):
+            X = (V * W[:, :, None]).sum(1)
+            mid = (X[n3[:, 0]] + X[n3[:, 1]] + np.where(edge[:, None], 0, X[n3[:, 2]])) / cnt
+            # edge points: project on the edge; inner points: barycentric of the projection on the triangle
+            e1, e2, r = V[:, 1] - V[:, 0], V[:, 2] - V[:, 0], mid - V[:, 0]
+            d11, d12, d22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1)
+            r1, r2 = (r * e1).sum(1), (r * e2).sum(1)
+            den = np.maximum(d11 * d22 - d12 * d12, 1e-24)
+            u = np.where(edge, r1 / np.maximum(d11, 1e-18), (d22 * r1 - d12 * r2) / den)
+            v = np.where(edge, 0, (d11 * r2 - d12 * r1) / den)
+            want = np.stack([1 - u - v, u, v], 1)
+            want = np.clip(want, np.where(edge, 0, .04)[:, None], None)
+            want[edge, :2] = np.clip(want[edge, :2], .04, .96); want[edge, 2] = 0
+            want /= want.sum(1, keepdims=True)
+            W = np.where(ok[:, None], W + (want - W) * .5, W)
+        new.update({g: (T[i], W[i]) for i, g in enumerate(pts) if ok[i]})
+    for (g, s, d), i in keys.items():
+        if g in new:
+            t, w = new[g]
+            Wt[i] = [w[list(t).index(c)] if c in t and g[0] != "e" else (w[0] if c == t[0] else w[1] if c == t[1] else 0)
+                     for c in C[i]]
+
+
+def refine(A, I, F=None):
+    """F: (surface, deep) per-vertex fields, one column per catalogue muscle plus a last one for "no muscle";
+    each vertex belongs to its biggest. Without them the painted labels are smoothed into fields."""
+    if F is not None:
+        Fs, Fd = F; n_s = Fs.shape[1]
+    else:
+        n_s = int(A["_MUSC"][:, 0][A["_MUSC"][:, 0] != 255].max()) + 2
+        ls = A["_MUSC"][:, 0].astype(np.int64); ls[ls == 255] = n_s - 1
+        ld = A["_MUSC_DEEP"][:, 0].astype(np.int64); ld[ld == 255] = n_s - 1
+        Fs = fields(ls, A["POSITION"].astype(np.float64), A["NORMAL"].astype(np.float64), n_s)
+        Fd = fields(ld, A["_POSITION_DEEP"].astype(np.float64), A["_NORMAL_DEEP"].astype(np.float64), n_s)
     ws, wd = Fs.argmax(1), Fd.argmax(1)
 
     keys, rec, tris = {}, [], []  # rec: (a, b, c, w0, w1, w2, sL, dL)
@@ -136,14 +244,20 @@ def refine(A, I):
         else:
             g = ("i", tuple(int(x) for x in tri), tuple(round(float(x), 5) for x in w))
         key = (g, sL, dL)
+        seen.add(g)
         if key not in keys:
             keys[key] = len(rec)
             rec.append((tri[0], tri[1], tri[2], w[0], w[1], w[2], sL, dL))
         return keys[key]
 
     eye = np.eye(3)
+    # a strip narrower than a triangle can win inside it without winning at any corner: try each corner's two
+    # strongest labels (clipping drops those that win nowhere)
+    top_s, top_d = np.argsort(-Fs, 1)[:, :2], np.argsort(-Fd, 1)[:, :2]
+    per_tri = []  # the points every original triangle was cut at
     for tri in I:
-        ps, pd = sorted(set(ws[tri].tolist())), sorted(set(wd[tri].tolist()))
+        seen = set(); per_tri.append(seen)
+        ps, pd = sorted(set(top_s[tri].ravel().tolist())), sorted(set(top_d[tri].ravel().tolist()))
         for sL, poly in regions(list(eye), Fs[tri], ps):
             for dL, pp in regions(poly, Fd[tri], pd):
                 ids = [vid(tri, w, sL, dL) for w in pp]
@@ -153,6 +267,7 @@ def refine(A, I):
 
     R = np.array(rec)
     C = R[:, :3].astype(np.int64); Wt = R[:, 3:6]; sL = R[:, 6].astype(np.int64); dL = R[:, 7].astype(np.int64)
+    relax(A, keys, per_tri, C, Wt)
     out = {}
     for k, v in A.items():
         if k in ("JOINTS_0", "WEIGHTS_0", "_MUSC", "_MUSC_DEEP"):

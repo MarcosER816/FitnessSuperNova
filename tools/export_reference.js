@@ -24,7 +24,7 @@ const fs = require('fs'), path = require('path');
   await page.waitForFunction(() => window.__EXP, null, { timeout: 600000, polling: 1000 });
   const meta = await page.evaluate(() => {
     const e = window.__EXP, b = e.BODY;
-    return { keys: e.KEYS, info: e.INFO, groups: e.GROUPS, nv: b.nv, ni: b.I.length,
+    return { keys: e.KEYS, info: e.INFO, groups: e.GROUPS, nv: b.nv, ni: b.I.length, fs: b.FS,
       defs: e.DEF.map(d => [d[0], d[1], !!d[2].tendon]) };
   });
   fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify(meta));
@@ -47,7 +47,10 @@ const fs = require('fs'), path = require('path');
   const fk = [];
   for (const [d, act] of cases) fk.push({ pose: d, act, ...(await page.evaluate(([d, a]) => window.__FK(d, a), [d, act])) });
   fs.writeFileSync(path.join(out, 'fk_cases.json'), JSON.stringify(fk));
-  const arrays = [['I', 'e.BODY.I'], ['BJ', 'e.BODY.BJ'], ['BW', 'e.BODY.BW']];
+  // how the muscles are built: per vertex the three highest muscles (cK) and their heights over the body (cH),
+  // with the bare body (P0) and its push direction (Gn), so the borders can be cut where two muscles are equally high
+  const arrays = [['I', 'e.BODY.I'], ['BJ', 'e.BODY.BJ'], ['BW', 'e.BODY.BW'], ['cK', 'e.BODY.cK'], ['cH', 'e.BODY.cH'],
+    ['P0', 'Float32Array.from(e.BODY.P0)'], ['Gn', 'e.BODY.Gn']];
   for (const v of ['S', 'Dp']) for (const k of ['P', 'N', 'C', 'D', 'Id', 'G4', 'Gr']) arrays.push([v + '_' + k, 'e.' + v + '.' + k]);
   for (const [name, expr] of arrays) {
     const b64 = await page.evaluate(expr => {

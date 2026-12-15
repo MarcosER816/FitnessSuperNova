@@ -108,7 +108,8 @@ void main() {
 #endif
     vC = c;
     vAo = aCol.a;
-    vEdge = aMus.z * 0.2;
+    // the outline belongs to the muscle: drawn on its own side of the border only (tendon, bone and skin get none)
+    vEdge = muscle && aMus.y > 60.0 ? aMus.z * 0.2 : 100.0;
     vN = n;
     vW = p;
     gl_Position = uVP * vec4(p, 1.0);

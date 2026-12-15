@@ -25,7 +25,7 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `engine/RestAdvice.kt` | Recommended rest between sets/exercises/sides |
 | `engine/Planner.kt` | Today ranking (GO/PARTIAL/SKIP, "Better skip"), weekly plan warnings, "Fill empty days" |
 | `gl/` | GLB reader, renderer (per-muscle colours in a uniform array, superficial/deep layer, tap picking by ray–triangle tests, camera fly-to), Compose wrapper |
-| `assets/body.glb`, `assets/shaders/` | The écorché mesh (about 140k vertices, two variants: superficial and deep layer, cut along smooth muscle borders) and its GLSL ES 1.00 shaders |
+| `assets/body.glb`, `assets/shaders/` | The écorché mesh (about 160k vertices, two variants: superficial and deep layer, cut along the borders where the muscles are built to meet) and its GLSL ES 1.00 shaders |
 | `anim/` | Exercise movements. `Skeleton.kt` (generated: 22 bones, joint axes and ranges, the reference's muscle shortening formulas), `Pose.kt` (the reference's posing ported to Kotlin: lumbopelvic and shoulder rhythm, range of motion, feet on the floor, legs kept apart, muscle bulge), `Motion.kt` (bakes a movement into frames once and saves it in `files/anim/`; playback only blends stored frames), `Stage.kt` (whole-body tilt, balance over the feet, flat feet, resting on a bench / seat / floor / bar), `Props.kt` (equipment: barbell, dumbbells, bench, mat, pull-up bar, low and high cable stations, crossover), `Presets.kt` (ready-made movements) |
 | `ui/screens/MovementScreen.kt` | Movement editor: presets, poses, joint sliders, body position and tilt, equipment, pause and move time per pose, best view, live preview |
 | `ui/Navigation.kt` | Bottom tabs + per-tab stack navigator; routes carry their own editor state |
@@ -34,7 +34,7 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `ui/screens/` | Progress, Exercises, Start/Routines, Advice, Play, Summary, Today, Weekly plan, Injuries, Settings |
 | `tools/export_reference.js` | Runs `tools/muscle_reference.html` in headless Chromium (Playwright) and dumps its mesh, the deep-layer mesh, bone weights, muscle bulge data, the skeleton, the muscle info and reference poses for `PoseTest` |
 | `tools/gen_body_glb.py` | Decimates the export, writes `body.glb` and generates `MuscleCatalog.kt` |
-| `tools/muscle_borders.py` | Smooths the borders between painted muscles and cuts the mesh along them, so each muscle's paint ends on a clean line; stores the distance to the border, which the shader draws as a thin dark outline (run by `gen_body_glb.py`, or alone on `body.glb`) |
+| `tools/muscle_borders.py` | Cuts the mesh where the reference builds two muscles to meet (equal height over the body), so each muscle's paint ends on a clean line; stores the distance to the border, which the shader draws as a thin dark outline on the muscle's own side (used by `gen_body_glb.py`; alone on `body.glb` it falls back to smoothing the painted labels) |
 | `tools/preview_body.js` | Renders `body.glb` with the app's own shaders in headless Chromium (front, back, side, deep layer, focused group); with a folder of baked movements (`MotionTest` writes them when `MOTION_DIR` is set) it renders their frames with skinning |
 
 ## Model in short
