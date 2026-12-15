@@ -17,6 +17,18 @@ const fs = require('fs'), path = require('path');
   html = html.replace(hook, hook + `const SHOW_DEEP=${JSON.stringify(SHOW_DEEP)};{const b=BODY,cp=a=>a.slice();const S={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
     for(const d of DEF)if(d[1]>=2&&!SHOW_DEEP.includes(d[0]))hidden.add(d[0]);const HID=[...hidden];surface();const Dp={P:cp(b.P),N:cp(b.N),C:cp(b.C),D:cp(b.D),Id:cp(b.Id),G4:cp(b.G4),Gr:cp(b.Gr)};
     hidden.clear();surface();window.__EXP={BODY,S,Dp,HID,KEYS,INFO,GROUPS,DEF,SKEL:{bones:BONES.map(b=>({k:b.k,n:b.n||'',t:b.t||'',sx:b.sx||0,p:b.p,par:b.par,end:b.end||null,src:b.src||'',div:b.div||1})),joints:JT}};window.__FK=(d,act)=>{ACT=new Set(act||[]);const T=target(d);BONES.forEach((b,i)=>{b.a={x:0,y:0,z:0};Object.assign(b.a,T[i])});poseChanged();const r={bm:Array.from(BM),msf:Array.from(MSF.slice(0,KEYS.length*2)),a:BONES.map(b=>({...b.a}))};ACT=new Set();BONES.forEach(b=>b.a={x:0,y:0,z:0});poseChanged();return r};}`);
+  // also keep each muscle's own thickness (its mass at that spot) next to its stacked height: the borders follow it
+  for (const [from, to] of [
+    ['B.push(v.sp[0],v.sp[1],v.sp[2],v.tot,ki,v.u,v.t,v.ten,v.ca,f[0],f[1],f[2])', 'B.push(v.sp[0],v.sp[1],v.sp[2],v.tot,ki,v.u,v.t,v.ten,v.ca,f[0],f[1],f[2],v.h)'],
+    ['for(let e=0;e<B.length;e+=12)', 'for(let e=0;e<B.length;e+=13)'],
+    ['const cK=new Int16Array(nv*3).fill(-1),', 'const cO=window.__cO=new Float32Array(nv*3),OWN=new Float64Array(NK),cK=new Int16Array(nv*3).fill(-1),'],
+    ['W[k]+=w;const q=k*8;', 'W[k]+=w;OWN[k]+=w*B[e+12];const q=k*8;'],
+    ['cK[c]=k;cH[c]=A[q]/w;', 'cK[c]=k;cH[c]=A[q]/w;cO[c]=OWN[k]/w;'],
+    ['for(const k of touched){W[k]=0;', 'for(const k of touched){W[k]=0;OWN[k]=0;'],
+  ]) {
+    if (html.split(from).length !== 2) throw new Error('patch not found: ' + from);
+    html = html.replace(from, to);
+  }
   const tmp = path.join(out, 'page.html');
   fs.writeFileSync(tmp, html);
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -50,9 +62,10 @@ const fs = require('fs'), path = require('path');
   const fk = [];
   for (const [d, act] of cases) fk.push({ pose: d, act, ...(await page.evaluate(([d, a]) => window.__FK(d, a), [d, act])) });
   fs.writeFileSync(path.join(out, 'fk_cases.json'), JSON.stringify(fk));
-  // how the muscles are built: per vertex the three highest muscles (cK) and their heights over the body (cH),
-  // with the bare body (P0) and its push direction (Gn), so the borders can be cut where two muscles are equally high
-  const arrays = [['I', 'e.BODY.I'], ['BJ', 'e.BODY.BJ'], ['BW', 'e.BODY.BW'], ['cK', 'e.BODY.cK'], ['cH', 'e.BODY.cH'],
+  // how the muscles are built: per vertex the three highest muscles (cK), their heights over the body (cH) and
+  // their own thickness there (cO),
+  // with the bare body (P0) and its push direction (Gn), so the borders can be cut where two muscles have the same mass
+  const arrays = [['I', 'e.BODY.I'], ['BJ', 'e.BODY.BJ'], ['BW', 'e.BODY.BW'], ['cK', 'e.BODY.cK'], ['cH', 'e.BODY.cH'], ['cO', 'window.__cO'],
     ['P0', 'Float32Array.from(e.BODY.P0)'], ['Gn', 'e.BODY.Gn']];
   for (const v of ['S', 'Dp']) for (const k of ['P', 'N', 'C', 'D', 'Id', 'G4', 'Gr']) arrays.push([v + '_' + k, 'e.' + v + '.' + k]);
   for (const [name, expr] of arrays) {

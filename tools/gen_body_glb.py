@@ -60,7 +60,7 @@ def load(d):
     I = np.fromfile(os.path.join(d, "I.bin"), np.uint32).reshape(-1, 3)
     V = {v: {k: r(f"{v}_{k}", c) for k, c in (("P", 3), ("N", 3), ("C", 4), ("D", 4), ("Id", 1), ("G4", 4), ("Gr", 3))}
          for v in ("S", "Dp")}
-    V["BJ"] = r("BJ", 4); V["BW"] = r("BW", 4); V["P0"] = r("P0", 3); V["Gn"] = r("Gn", 3); V["cH"] = r("cH", 3)
+    V["BJ"] = r("BJ", 4); V["BW"] = r("BW", 4); V["P0"] = r("P0", 3); V["Gn"] = r("Gn", 3); V["cH"] = r("cH", 3); V["cO"] = r("cO", 3)
     V["cK"] = np.fromfile(os.path.join(d, "cK.bin"), np.int16).reshape(-1, 3).astype(np.int64)
     return meta, I, V
 
@@ -435,13 +435,21 @@ def main():
     A = {"POSITION": sP, "NORMAL": sN, "COLOR_0": sC, "_MUSC": sM,
          "_POSITION_DEEP": dP, "_NORMAL_DEEP": dN, "_COLOR_DEEP": dC, "_MUSC_DEEP": dM,
          "JOINTS_0": J, "WEIGHTS_0": W, "_BULGE": sB, "_BULGE_N": sBn, "_BULGE_DEEP": dB, "_BULGE_N_DEEP": dBn}
-    # cut the muscle borders where the reference's muscles are equally high (tools/muscle_borders.py)
+    # cut the muscle borders where two of the reference's muscles have the same mass (tools/muscle_borders.py)
     import muscle_borders
     dist, idx = cKDTree(V["S"]["P"]).query(Pd, 6)
     w = 1 / (dist + 1e-4); w /= w.sum(1, keepdims=True)
     hidden = meta["deepHidden"]
-    F = [muscle_borders.height_fields(keys, cat, hid, V["cK"], V["cH"], V[v]["P"], V["P0"], V["Gn"], V[v]["Id"][:, 0].astype(int),
-                                      meta["fs"], (idx, w)) for v, hid in (("S", []), ("Dp", hidden))]
+    def fields(keep=()):
+        return [muscle_borders.height_fields(keys, cat, hid, V["cK"], V["cH"], V[v]["P"], V["P0"], V["Gn"], V[v]["Id"][:, 0].astype(int),
+                                             meta["fs"], (idx, w), cO=V["cO"], keep=keep) for v, hid in (("S", []), ("Dp", hidden))]
+    F = fields()
+    won = np.zeros(len(cat) + 1, bool)
+    for f in F: won[np.unique(f.argmax(1))] = True
+    lost = [cat[i] for i in np.flatnonzero(~won[:len(cat)])]
+    if lost:  # thin muscles on top of thicker ones: they keep their own top-layer spots
+        print("by layer:", lost)
+        F = fields(lost)
     A, tri = muscle_borders.refine(A, tri, F)
     parts = []
     for faces, remap in chunks(tri, len(A["POSITION"])):

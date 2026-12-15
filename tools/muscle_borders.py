@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Muscle borders of app/src/main/assets/body.glb, cut where the muscles are built to meet.
+"""Muscle borders of app/src/main/assets/body.glb, cut where the muscles' mass meets.
 
   python3 tools/gen_body_glb.py <export-dir>     # the normal way: calls height_fields() and refine()
   python3 tools/muscle_borders.py [body.glb]     # fallback on a plain body.glb: smooths the painted labels
 
-The reference (tools/muscle_reference.html) builds every muscle as a height over the bare body; the highest one
-is the surface and its muscle paints the vertex, and a muscle ends where its height drops under the paint
-threshold. Painting whole vertices gives saw-tooth borders on the coarser app mesh, so this step
-  1. carries the muscles' heights (not their labels) to the app's vertices: per vertex one value per muscle,
-     plus "no muscle" at the paint threshold; tendons count as no muscle. Hands and feet, sculpted with fixed
-     labels in the reference, keep those labels;
-  2. cuts every triangle where two of those values are equal (the border the reference's construction puts
-     there), for the superficial and the deep layer together, gives each piece its own vertices so the paint
-     stops at that line, and slides the cut points along their edges so the line does not zigzag between them;
+The reference (tools/muscle_reference.html) builds every muscle as a thickness stacked over the bare body on the
+muscles under it. The reference paints each spot with the top layer. Here each spot belongs to the muscle with the
+most mass there (its own thickness), whatever its layer. Where the body counts as muscle at all (the stacked surface
+over the paint threshold) stays as in the reference. A muscle too thin to win anywhere (the palmaris longus over
+the finger flexors) keeps the spots where it is the top layer. Painting whole vertices gives saw-tooth borders on
+the coarser app mesh, so this step
+  1. carries the muscles' thicknesses (not their labels) to the app's vertices: per vertex one value per muscle,
+     plus "no muscle"; tendons count as no muscle. Hands and feet, sculpted with fixed labels in the reference,
+     keep those labels;
+  2. cuts every triangle where two of those values are equal, for the superficial and the deep layer together,
+     gives each piece its own vertices so the paint stops at that line, and slides the cut points along their
+     edges so the line does not zigzag between them;
   3. stores, per vertex and layer, the distance to the nearest border (in 0.2 mm, capped at 255) in _MUSC.z;
      the shader draws a thin dark line from it, on each muscle's own side of the border only.
 _MUSC / _MUSC_DEEP become VEC4: x muscle index (255 = none), y how much muscle (0..255), z border distance, w 0.
@@ -100,12 +103,15 @@ MUSCLE_FROM = 0.0006 + 0.0029 * 0.3735
 FLOOR = 0.001  # a muscle that is not among a vertex's three highest sits at least this much under them
 
 
-def height_fields(keys, cat, hidden, cK, cH, P, P0, Gn, Id, fs, at, k=6):
+def height_fields(keys, cat, hidden, cK, cH, P, P0, Gn, Id, fs, at, k=6, cO=None, keep=()):
     """the fields the reference builds its muscles from, at the points `at` (indices of the nearest `k` reference
-    vertices, and their weights): every muscle is a height over the bare body and the highest one is the surface,
-    so a border is where two muscles are equally high and the muscle ends where its height drops under
-    MUSCLE_FROM. Tendons and fascia count as "no muscle". Hands and feet are sculpted with fixed labels: there
-    the label is the field."""
+    vertices, and their weights). Every muscle is a height over the bare body, stacked on the ones under it, and
+    the highest one is the surface: muscle shows where that surface is more than MUSCLE_FROM over the body.
+    Which muscle a spot belongs to: with `cO` (each muscle's own thickness there), the one with the most mass at
+    that spot, whatever its layer, so a border is where two muscles are equally thick; without it, the highest
+    (the top layer). Tendons and fascia count as "no muscle". Hands and feet are sculpted with fixed labels:
+    there the label is the field. `keep`: muscles too thin to win anywhere by mass, which keep the spots where
+    they are the top layer."""
     n = len(cat) + 1; none = n - 1
     col = np.array([cat.index(x) if x in cat else none for x in keys] + [none])  # [-1] -> none
     nv = len(P)
@@ -118,6 +124,18 @@ def height_fields(keys, cat, hidden, cK, cH, P, P0, Gn, Id, fs, at, k=6):
     tendon = ok & (c == none)
     none_v = np.maximum(MUSCLE_FROM, np.where(tendon, h, -np.inf).max(1))
     mus = ok & ~tendon
+    if cO is not None:
+        # by mass: muscles compare their own thickness; "no muscle" wins where the surface is too low (margin m
+        # under 0) or a tendon is thicker
+        o = np.where(ok, cO.astype(np.float64), -np.inf)
+        if keep:
+            on_top = ok & (cH == np.where(ok, cH, -np.inf).max(1, keepdims=True)) & np.isin(cK, [keys.index(x) for x in keep])
+            o = np.where(on_top, o.max(1, keepdims=True) + FLOOR / 2, o)
+        m = np.where(np.isfinite(top), Hf - MUSCLE_FROM, -FLOOR)
+        best = np.where(mus, o, -np.inf).max(1)
+        best = np.where(np.isfinite(best), best, 0)
+        none_v = np.maximum(best - m, np.where(tendon, o, -np.inf).max(1))
+        h = o
     hand = np.arange(nv) >= fs  # fixed labels
     lab = col[np.where(Id >= 0, Id, -1)]
     h = np.where(hand[:, None], -np.inf, np.where(mus, h, -np.inf))
