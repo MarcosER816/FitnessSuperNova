@@ -1,1 +1,1 @@
-{"keys":[{"knee":{"x":60},"elbow":{"x":5,"y":90}},{"knee":{"x":60},"shoulder":{"x":-50},"elbow":{"x":95,"y":90},"waist":{"x":15}}],"moves":[1.0,1.6],"holds":[0.1,0.3],"support":"hang","props":[],"viewYaw":1.25}
+{"keys":[{"knee":{"x":60},"elbow":{"x":5,"y":90},"waist":{"x":15}},{"knee":{"x":60},"shoulder":{"x":-50},"elbow":{"x":95,"y":90},"waist":{"x":20}}],"moves":[1.0,1.6],"holds":[0.1,0.3],"support":"dip","props":["dip_bars"],"viewYaw":1.25}

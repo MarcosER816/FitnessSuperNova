@@ -152,41 +152,14 @@ object MovementStrain {
         return p
     }
 
-    /** a share of the weight, where it is held in a posed body (frame index, matrices), and the pulley pulling it, if any */
-    private class Load(val share: Double, val at: (Int, Array<DoubleArray>) -> DoubleArray, val pulley: DoubleArray?)
-
     private fun compute(m: Movement, rig: Rig): Profile {
         val fr = Baker.frames(m, rig)
         val n = fr.placed.size
-        val gl = fr.placed.map { Stage.grip(it, "L") }
-        val gr = fr.placed.map { Stage.grip(it, "R") }
-        val gripL: (Int, Array<DoubleArray>) -> DoubleArray = { _, ms -> Stage.grip(ms, "L") }
-        val gripR: (Int, Array<DoubleArray>) -> DoubleArray = { _, ms -> Stage.grip(ms, "R") }
-        val mid: (Int, Array<DoubleArray>) -> DoubleArray = { _, ms -> val l = Stage.grip(ms, "L"); val r = Stage.grip(ms, "R"); DoubleArray(3) { (l[it] + r[it]) / 2 } }
-        val back = Stage.Pt(Skeleton.index.getValue("t3"), floatArrayOf(0f, 1.46f, -.12f), 0.0, 0)
-        // where the weight is: barbell between the hands or on the back, a dumbbell per hand, or on a cable
-        val loads = ArrayList<Load>()
-        val p = m.props
-        when {
-            "barbell_back" in p -> loads += Load(1.0, { _, ms -> Stage.pt(ms, back) }, null)
-            "barbell" in p -> loads += Load(1.0, mid, null)
-            "dumbbells" in p -> { loads += Load(.5, gripL, null); loads += Load(.5, gripR, null) }
-            "dumbbell" in p -> loads += Load(1.0, gripL, null)
-            "cable_low" in p || "cable_high" in p -> loads += Load(1.0, mid, Props.pulleys(gl, gr, "cable_high" in p, false, rig)[0])
-            "crossover_low" in p || "crossover_high" in p -> {
-                val ps = Props.pulleys(gl, gr, "crossover_high" in p, true, rig)
-                loads += Load(.5, gripL, ps[0]); loads += Load(.5, gripR, ps[1])
-            }
-            else -> loads += Load(1.0, mid, null) // a machine or anything held: assume the hands move it
-        }
-        // how far the load moves against its pull (up, or away from the pulley), per kg
-        fun loadPos(l: Load, i: Int, ms: Array<DoubleArray>): Double {
-            val q = l.at(i, ms)
-            return l.pulley?.let { pu -> sqrt((0 until 3).sumOf { (q[it] - pu[it]).let { d -> d * d } }) } ?: q[1]
-        }
+        // where the weight is and what it resists (gravity, a pulley, or a machine's track)
+        val loads = Props.loads(m, fr.placed, rig)
         val nm = fr.lengths[0].size; val nk = nm / 2
         var loadUp = 0.0; var bodyUp = 0.0
-        fun loadAt(ms: Array<DoubleArray>, i: Int) = loads.sumOf { l -> l.share * loadPos(l, i, ms) }
+        fun loadAt(ms: Array<DoubleArray>, @Suppress("UNUSED_PARAMETER") i: Int) = loads.sumOf { l -> l.share * l.pos(ms) }
         fun bodyAt(ms: Array<DoubleArray>) = Stage.points.indices.sumOf { massOf[it] * Stage.pt(ms, Stage.points[it])[1] }
         val lp = DoubleArray(n) { loadAt(fr.placed[it], it) }
         val bh = DoubleArray(n) { bodyAt(fr.placed[it]) }
@@ -223,7 +196,7 @@ object MovementStrain {
     private fun supportBone(m: Movement, ms: Array<DoubleArray>): Int {
         val bi = Skeleton.index
         return when (m.support) {
-            com.fitnesssupernova.data.SUPPORT_HANG -> bi.getValue("wristL")
+            com.fitnesssupernova.data.SUPPORT_HANG, com.fitnesssupernova.data.SUPPORT_DIP -> bi.getValue("wristL")
             com.fitnesssupernova.data.SUPPORT_KNEES -> bi.getValue("kneeL")
             com.fitnesssupernova.data.SUPPORT_BENCH, com.fitnesssupernova.data.SUPPORT_SEAT -> bi.getValue("pelvis")
             com.fitnesssupernova.data.SUPPORT_FLOOR -> if (Stage.grip(ms, "L")[1] < .12) bi.getValue("wristL") else bi.getValue("pelvis")

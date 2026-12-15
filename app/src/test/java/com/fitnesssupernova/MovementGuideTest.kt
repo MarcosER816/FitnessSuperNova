@@ -32,7 +32,7 @@ class MovementGuideTest {
         Presets.all.forEach { (name, m) ->
             val c = MovementGuide.check(MovementGuide.compact(m))
             assertEquals(name, m.copy(preset = null, seconds = c.movement.seconds), c.movement)
-            assertTrue(name + c.notes, c.notes.isEmpty())
+            assertTrue(name + c.notes, c.notes.none { !it.startsWith("tip:") })
         }
     }
 
@@ -40,7 +40,7 @@ class MovementGuideTest {
         val c = MovementGuide.check("""```json
             {"movement": {"keys": [{"elbow": {"x": 5}, "elbowL": {"x": 200}, "tail": {"x": 3}, "knee": {"q": 4}},
                                    {"shoulderR": {"z": 90}, "body": {"x": 30}}],
-             "moves": [1], "holds": [0.2, 0.4, 9], "support": "rope", "props": ["dumbbells", "kettlebell"], "viewYaw": 9}}
+             "moves": [1], "holds": [0.2, 0.4, 9], "support": "rope", "props": ["dumbbells", "trap_bar"], "viewYaw": 9}}
             ```""")
         val m = c.movement
         assertEquals(2, m.keys.size)
@@ -52,7 +52,7 @@ class MovementGuideTest {
         assertEquals(SUPPORT_FEET, m.support)
         assertEquals(listOf("dumbbells"), m.props)
         assertEquals(3.2f, m.viewYaw)
-        listOf("tail", "q", "200", "rope", "kettlebell", "body").forEach { w -> assertTrue("$w in ${c.notes}", c.notes.any { it.contains(w) }) }
+        listOf("tail", "q", "200", "rope", "trap_bar", "body").forEach { w -> assertTrue("$w in ${c.notes}", c.notes.any { it.contains(w) }) }
     }
 
     @Test fun exerciseImportKeepsTheMovement() {

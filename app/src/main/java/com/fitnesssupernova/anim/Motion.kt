@@ -6,9 +6,11 @@ import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.Movement
 import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.data.Rig
+import com.fitnesssupernova.data.SUPPORT_DIP
 import com.fitnesssupernova.data.SUPPORT_FEET
 import com.fitnesssupernova.data.SUPPORT_HANG
 import com.fitnesssupernova.data.SUPPORT_KNEES
+import com.fitnesssupernova.data.SUPPORT_UPPER_BACK
 import com.fitnesssupernova.engine.Engine
 import java.io.File
 import java.nio.ByteBuffer
@@ -129,13 +131,22 @@ object Baker {
 
     /** Poses given joint angles and puts the body in the room the way [frames] does (for one frame). */
     fun stage(m: Movement, def: PoseDef, angles: Array<Angles>, barY: Double, rig: Rig = Rig()): Array<DoubleArray> {
-        val ms = Poser.solve(angles)
-        val t = when {
-            m.support == SUPPORT_FEET && def["body"] == null -> Stage.flatFeet(Stage.balance(ms), angles)
-            m.support == SUPPORT_KNEES && def["body"] == null -> Stage.kneel(ms)
-            else -> Stage.tilt(ms, def)
-        }
-        return Stage.place(t, m.support, barY, rig)
+        return Stage.place(settle(m, def, Poser.solve(angles), angles, rig), m.support, barY, rig)
+    }
+
+    /** standing: balance with flat feet; kneeling: shins on the floor; upper back on a bench: feet flat; otherwise tilt as a whole */
+    private fun settle(m: Movement, def: PoseDef, ms: Array<DoubleArray>, angles: Array<Angles>, rig: Rig) = when {
+        m.support == SUPPORT_FEET && def["body"] == null -> Stage.flatFeet(Stage.balance(ms), angles)
+        m.support == SUPPORT_KNEES && def["body"] == null -> Stage.kneel(ms)
+        m.support == SUPPORT_UPPER_BACK -> Stage.flatFeet(Stage.upperBack(ms, rig), angles)
+        else -> Stage.tilt(ms, def)
+    }
+
+    /** the frame where pose [k] is reached (frame 0 is pose 1) */
+    fun poseFrame(m: Movement, frames: Int, k: Int): Int {
+        if (k <= 0 || m.keys.size < 2) return 0
+        val t = (0 until k.coerceAtMost(m.keys.size - 1)).sumOf { (m.holdTime(it) + m.moveTime(it)).toDouble() }
+        return (t / (m.loopSeconds / frames)).roundToInt().coerceIn(0, frames - 1)
     }
 
     fun frames(m: Movement, rig: Rig = Rig()): Frames {
@@ -144,15 +155,13 @@ object Baker {
         // 1. pose every frame; standing: keep balance with flat feet, otherwise tilt as a whole
         val defs = List(frames) { poseAt(m, it * dt) }
         val posed = defs.map { Poser.pose(it) }
-        val tilted = posed.indices.map {
-            when {
-                m.support == SUPPORT_FEET && defs[it]["body"] == null -> Stage.flatFeet(Stage.balance(posed[it].matrices), posed[it].angles)
-                m.support == SUPPORT_KNEES && defs[it]["body"] == null -> Stage.kneel(posed[it].matrices)
-                else -> Stage.tilt(posed[it].matrices, defs[it])
-            }
+        val tilted = posed.indices.map { settle(m, defs[it], posed[it].matrices, posed[it].angles, rig) }
+        // 2. rest it on its support (hanging or dips: one bar height that keeps the feet up all the way)
+        val barY = when (m.support) {
+            SUPPORT_HANG -> Stage.barHeight(tilted, rig.barMin)
+            SUPPORT_DIP -> Stage.barHeight(tilted, Stage.DIP_MIN)
+            else -> rig.barMin
         }
-        // 2. rest it on its support (hanging: one bar height that keeps the feet up all the way)
-        val barY = if (m.support == SUPPORT_HANG) Stage.barHeight(tilted, rig.barMin) else rig.barMin
         val placed = tilted.map { Stage.place(it, m.support, barY, rig) }
         return Frames(dt, placed, posed.map { Poser.lengths(it.angles) }, barY, defs, posed.map { it.angles })
     }

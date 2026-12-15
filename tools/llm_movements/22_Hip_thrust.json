@@ -1,1 +1,1 @@
-{"keys":[{"body":{"x":-60},"hip":{"x":80},"knee":{"x":110}},{"body":{"x":-90},"hip":{"x":0},"knee":{"x":90}}],"moves":[1.0,1.6],"holds":[0.1,0.5],"support":"bench","props":["bench","barbell"],"viewYaw":1.25}
+{"keys":[{"hip":{"x":80},"knee":{"x":110}},{"hip":{"x":0},"knee":{"x":90}}],"moves":[1.0,1.6],"holds":[0.1,0.5],"support":"upper_back","props":["bench","barbell_hips"],"viewYaw":1.25}

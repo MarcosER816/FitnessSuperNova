@@ -1,0 +1,1 @@
+{"keys":[{"hip":{"x":90},"knee":{"x":90},"shoulder":{"x":20,"z":60},"elbow":{"x":100,"y":180}},{"hip":{"x":90},"knee":{"x":90},"shoulder":{"x":88,"z":12},"elbow":{"x":4,"y":180}}],"moves":[1.0,1.6],"holds":[0.2,0.3],"support":"bench","props":["bench","machine_handles"],"viewYaw":0.9}

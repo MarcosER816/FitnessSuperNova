@@ -87,15 +87,25 @@ While baking, the body is also put in the room:
 - **Body position:** standing movements lean about the ankles to keep the centre of mass over the feet (a hip
   hinge pushes the hips back), feet on the floor stay flat unless the ankle points the toes (calf raise).
   Other supports: lying on a bench, seated, on the floor (tilt the whole body with the "body" key: 90 = face down,
-  -90 = on the back), kneeling (the shins lie on the mat and the knees stay put, as in a cable crunch), or
-  hanging from a bar (the hands stay on the bar, so the body rises in a pull-up).
+  -90 = on the back), kneeling (the shins lie on the mat and the knees stay put, as in a cable crunch),
+  hanging from a bar (the hands stay on the bar, so the body rises in a pull-up), on dip bars (the hands press
+  on two parallel bars), or the upper back on a bench with the feet on the floor (hip thrust: the body is turned
+  so the shoulder blades rest on the bench).
+- **Bench angle:** on a bench the "body" tilt sets the pad: -90 flat, about -45 incline, 0 upright with a back
+  rest, -105 decline. Away from flat the hips sit on the seat and a back pad follows the trunk. Standing with a
+  foot up behind (Bulgarian split squat), the bench goes under that foot.
 - **Hands:** the forearm can turn (elbow "y": 0 = palms forward, 90 = palms in / hammer grip, 180 = palms back /
   overhand on a bar), and the forearm turns about its own axis, so the palm follows the bar or handle. Hands
   holding a bar, dumbbell or cable handle close their fingers around it (the curl is done in the vertex shader,
   stored as a per-hand grip in the baked file); free hands stay open.
 - **Equipment** (`Movement.props`): barbell in the hands or on the back, dumbbells, bench or seat, mat,
   pull-up bar, a low cable (pulley at shin height) or a high cable (pulley overhead) with a handle between the
-  hands, and two-pulley crossovers. Hand-held parts and cables follow the grips frame by frame.
+  hands, a middle cable (chest height), two-pulley crossovers, a one-hand cable, a kettlebell (or one dumbbell in
+  both hands), a barbell on the hips, dip bars, and machines: leg press, leg extension, leg curl and machine
+  handles (chest press, pec deck, machine shoulder press). Hand-held parts, pads and cables follow the body frame by frame.
+- **Where the weight pulls:** free weights resist upward, cables toward their pulley, machines along the way their
+  pad, platform or handles move from pose 1 to pose 2; the one-hand cable's pulley is put where the cable points at
+  the start of the rep. The strain model (below) uses the same loads.
 - **Tempo:** a pause at each pose (`holds`) and a time to the next pose (`moves`), e.g. 1 s up and 2 s down.
 - **Effort:** the working muscles' extra bulge follows the rep, strongest when the muscle is fully contracted,
   where it also lights up a little.
@@ -115,7 +125,15 @@ includes the same guide, so imported exercises can bring their own `movement`.
 
 Whatever the AI writes goes through `MovementGuide.check`: unknown joints and axes are dropped, angles are clipped
 to their ranges, tempo lists are fitted to the number of poses, and unknown supports or equipment are replaced.
-Each fix is listed under the editor so the user can see what changed.
+Each fix is listed under the editor so the user can see what changed. Tips (`tip: ...`) point out missing pieces,
+such as dip bars for the dip support or no weight equipment at all.
+
+To check the guide, `tools/llm_movements/` holds movements written only from it (the starter exercises and
+common gym exercises). `LlmMovementsTest` bakes them for the preview tool and lists each one's notes and strain split:
+
+```bash
+LLM_DIR=$PWD/tools/llm_movements ./gradlew :app:testDebugUnitTest --rerun --tests '*LlmMovementsTest*'
+```
 
 ## My equipment
 

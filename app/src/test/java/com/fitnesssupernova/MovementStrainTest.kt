@@ -30,6 +30,19 @@ class MovementStrainTest {
         split("Lunge", 30.0).let { assertTrue(it.toString(), it.sum("vl", "vi", "vm", "rf", "gmax") >= 70) }
     }
 
+    @Test fun machinesResistTheWayTheyMove() {
+        split("Leg press", 120.0).let { assertTrue(it.toString(), it.sum("vl", "vi", "vm", "rf", "gmax") >= 70) }
+        split("Leg extension", 40.0).let { assertTrue(it.toString(), it.sum("vl", "vi", "vm", "rf") >= 85) }
+        split("Leg curl", 40.0).let { assertTrue(it.toString(), it.sum("bf", "st", "sm") >= 45) }
+        split("Chest press machine", 50.0).let { assertTrue(it.toString(), it.sum("pecs", "pecc", "dela", "trilong", "trilat", "trimed", "anc") >= 60) }
+        split("Pec deck", 40.0).let { assertTrue(it.toString(), it.sum("pecs", "pecc", "dela", "cbr") >= 55) }
+        split("One-arm cable lateral raise", 10.0, uni = true).let { assertEquals(it.toString(), "dell", it.keys.first()) }
+        split("Hip thrust", 100.0).let { assertEquals(it.toString(), "gmax", it.keys.first()) }
+        split("Dips", 0.0).let { assertTrue(it.toString(), it.sum("trilong", "trilat", "trimed", "anc", "dela", "pecs", "pecc") >= 70) }
+        split("Face pull", 20.0).let { assertTrue(it.toString(), it.sum("delp", "trapm", "rhomb", "infra", "termin") >= 35) }
+        split("Cable crunch", 40.0).let { assertTrue(it.toString(), it.sum("rect", "eobl", "iobl") >= 50) }
+    }
+
     @Test fun sameScaleAsTheSimpleModel() {
         // a curl moves the dumbbells ~0.6 m: strain per rep near the weight (× path / 0.5 m)
         val p = MovementStrain.profile(Presets.all.getValue("Biceps curl"))!!

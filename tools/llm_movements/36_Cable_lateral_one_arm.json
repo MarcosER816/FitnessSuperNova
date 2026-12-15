@@ -1,1 +1,1 @@
-{"keys":[{"shoulderL":{"z":5,"x":10}},{"shoulderL":{"z":90}}],"moves":[1.0,1.6],"holds":[0.1,0.3],"support":"feet","props":["crossover_low"],"viewYaw":0}
+{"keys":[{"shoulderL":{"z":-15,"x":15},"elbowL":{"y":90}},{"shoulderL":{"z":90},"elbowL":{"y":90}}],"moves":[1.0,1.6],"holds":[0.1,0.3],"support":"feet","props":["cable_one"],"viewYaw":0}

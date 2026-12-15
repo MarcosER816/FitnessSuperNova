@@ -2,10 +2,12 @@ package com.fitnesssupernova.anim
 
 import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.SUPPORT_BENCH
+import com.fitnesssupernova.data.SUPPORT_DIP
 import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
 import com.fitnesssupernova.data.SUPPORT_KNEES
 import com.fitnesssupernova.data.SUPPORT_SEAT
+import com.fitnesssupernova.data.SUPPORT_UPPER_BACK
 import kotlin.math.PI
 
 /**
@@ -16,6 +18,10 @@ object Stage {
     const val BENCH_TOP = 0.45
     const val SEAT_TOP = 0.50
     const val BAR_MIN = 2.25
+    /** parallel bars for dips: drawn higher only if the feet would touch the floor */
+    const val DIP_MIN = 1.15
+    /** a bench pad more than this far from flat (degrees) is drawn as an adjustable bench: seat plus back pad */
+    const val FLAT_BENCH = 12.0
 
     private val BI = Skeleton.index
     private fun b(k: String) = BI.getValue(k)
@@ -162,6 +168,38 @@ object Stage {
         return Array(ms.size) { Poser.mul(rot, ms[it]) }
     }
 
+    /** how steep the trunk is, pelvis to upper back, in degrees from horizontal (> 0: head higher than the hips) */
+    fun trunkIncline(ms: Array<DoubleArray>): Double {
+        val a = pt(ms, points[0]); val c = pt(ms, points[3])
+        return Math.toDegrees(kotlin.math.atan2(c[1] - a[1], kotlin.math.hypot(c[0] - a[0], c[2] - a[2])))
+    }
+
+    /** the back of the upper trunk (shoulder blades), its lowest surface height */
+    private fun upperBackBottom(ms: Array<DoubleArray>) = minOf(pt(ms, points[2])[1] - points[2].r, pt(ms, points[3])[1] - points[3].r)
+
+    /**
+     * Upper back on a bench, feet on the floor (hip thrust): turns the whole body about the ankles until the
+     * shoulder blades are at the bench top above the soles, facing up, head behind the feet. Bending the hips
+     * then drops the pelvis while the shoulders stay on the bench.
+     */
+    fun upperBack(ms: Array<DoubleArray>, rig: Rig = Rig()): Array<DoubleArray> {
+        val al = pt(ms, ankleL); val ar = pt(ms, ankleR)
+        val c = DoubleArray(3) { (al[it] + ar[it]) / 2 }
+        fun about(a: Double) = Poser.mul(Poser.mul(Poser.mT(c[0], c[1], c[2]), Poser.mR('x', a)), Poser.mT(-c[0], -c[1], -c[2]))
+        val pelvis = b("pelvis")
+        var best: DoubleArray? = null; var err = Double.MAX_VALUE
+        for (i in -360..360) {
+            val r = about(i * PI / 360)
+            val m = Array(ms.size) { if (it == pelvis || points.any { p -> p.bone == it }) Poser.mul(r, ms[it]) else ms[it] }
+            if (m[pelvis][9] < -.2) continue // pelvis front must face up-ish
+            if (pt(m, points[4])[2] > c[2]) continue // head behind the feet
+            val e = kotlin.math.abs(upperBackBottom(m) - lowest(m, FOOT) - rig.benchTop)
+            if (e < err) { err = e; best = r }
+        }
+        val r = best ?: return ms
+        return Array(ms.size) { Poser.mul(r, ms[it]) }
+    }
+
     /** lowest surface point of the given kinds */
     private fun lowest(ms: Array<DoubleArray>, kinds: Int) =
         points.filter { it.kind and kinds != 0 }.minOf { pt(ms, it)[1] - it.r }
@@ -174,7 +212,13 @@ object Stage {
         var dx = 0.0; var dz = 0.0
         val dy = when (support) {
             SUPPORT_FLOOR -> -lowest(ms, TORSO or SEAT or FOOT or LIMB)
-            SUPPORT_BENCH -> rig.benchTop - lowest(ms, TORSO)
+            // flat: the back on the pad; inclined, upright or declined: the hips on the seat, the back against its pad
+            SUPPORT_BENCH -> if (kotlin.math.abs(trunkIncline(ms)) < FLAT_BENCH) rig.benchTop - lowest(ms, TORSO) else rig.benchTop - lowest(ms, SEAT)
+            SUPPORT_UPPER_BACK -> {
+                val al = pt(ms, ankleL); val ar = pt(ms, ankleR)
+                dx = -(al[0] + ar[0]) / 2; dz = -(al[2] + ar[2]) / 2
+                -lowest(ms, FOOT)
+            }
             SUPPORT_SEAT -> rig.seatTop - lowest(ms, SEAT)
             SUPPORT_KNEES -> {
                 // the knees stay on one spot of the floor, the shins on it
@@ -182,7 +226,7 @@ object Stage {
                 dx = -(kl[0] + kr[0]) / 2; dz = -(kl[2] + kr[2]) / 2
                 -shinPts.minOf { pt(ms, it)[1] - it.r }
             }
-            SUPPORT_HANG -> {
+            SUPPORT_HANG, SUPPORT_DIP -> {
                 val l = grip(ms, "L"); val r = grip(ms, "R")
                 dx = -(l[0] + r[0]) / 2; dz = -(l[2] + r[2]) / 2
                 barY - (l[1] + r[1]) / 2
@@ -193,7 +237,7 @@ object Stage {
         return Array(ms.size) { Poser.mul(t, ms[it]) }
     }
 
-    /** For hanging: the bar height that keeps the feet off the floor in every frame. */
+    /** For hanging or dips: the bar height that keeps the feet off the floor in every frame. */
     fun barHeight(frames: List<Array<DoubleArray>>, min: Double = BAR_MIN): Double {
         var need = min
         for (ms in frames) {

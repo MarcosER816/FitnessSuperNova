@@ -1,1 +1,1 @@
-{"keys":[{"body":{"x":90},"shoulder":{"x":150},"elbow":{"x":60}},{"body":{"x":90},"shoulder":{"x":150},"elbow":{"x":60},"knee":{"x":120},"ankle":{"x":-10}}],"moves":[1.0,1.6],"holds":[0.1,0.3],"support":"bench","props":["bench"],"viewYaw":1.25}
+{"keys":[{"body":{"x":90},"shoulder":{"x":150},"elbow":{"x":60}},{"body":{"x":90},"shoulder":{"x":150},"elbow":{"x":60},"knee":{"x":110},"ankle":{"x":-10}}],"moves":[1.0,1.6],"holds":[0.1,0.3],"support":"bench","props":["bench","leg_curl"],"viewYaw":1.25}

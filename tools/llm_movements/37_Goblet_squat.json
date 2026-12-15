@@ -1,1 +1,1 @@
-{"keys":[{"shoulder":{"x":40,"z":20},"elbow":{"x":140,"y":90}},{"hip":{"x":105},"knee":{"x":120},"waist":{"x":15},"shoulder":{"x":40,"z":20},"elbow":{"x":140,"y":90}}],"moves":[1.8,1.1],"holds":[0.3,0.2],"support":"feet","props":["dumbbell"],"viewYaw":1.25}
+{"keys":[{"shoulder":{"x":40,"z":20},"elbow":{"x":140,"y":90}},{"hip":{"x":105},"knee":{"x":120},"waist":{"x":15},"shoulder":{"x":40,"z":20},"elbow":{"x":140,"y":90}}],"moves":[1.8,1.1],"holds":[0.3,0.2],"support":"feet","props":["kettlebell"],"viewYaw":1.25}

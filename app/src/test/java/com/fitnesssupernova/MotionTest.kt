@@ -110,6 +110,50 @@ class MotionTest {
         }
     }
 
+    @Test fun inclineBenchSeatsTheHipsAndDrawsABackPad() {
+        val m = Presets.all.getValue("Incline dumbbell press")
+        val fr = Baker.frames(m)
+        assertTrue(Stage.trunkIncline(fr.placed[0]) in 30.0..60.0)
+        // the hips sit on the seat (pad top 45 cm): lowest hip point near it
+        val hip = Stage.points.filter { it.kind == Stage.SEAT }.minOf { Stage.pt(fr.placed[0], it)[1] - it.r }
+        assertEquals(Stage.BENCH_TOP, hip, .02)
+        val b = Baker.bake(m, emptyMap())
+        assertTrue(b.pieces.size >= 4) // seat, its post, back pad, dumbbells
+    }
+
+    @Test fun hipThrustKeepsTheShouldersOnTheBenchAndTheFeetDown() {
+        val m = Presets.all.getValue("Hip thrust")
+        val fr = Baker.frames(m)
+        val top = Baker.poseFrame(m, fr.placed.size, 1)
+        for (f in listOf(0, top)) {
+            val back = minOf(Stage.pt(fr.placed[f], Stage.points[2])[1] - Stage.points[2].r, Stage.pt(fr.placed[f], Stage.points[3])[1] - Stage.points[3].r)
+            assertEquals("frame $f", Stage.BENCH_TOP, back, .04)
+            assertEquals(0.0, Stage.lowestAll(fr.placed[f]), .03)
+        }
+        // the hips rise to the top
+        assertTrue(pelvisY(Baker.bake(m, emptyMap()), top) > pelvisY(Baker.bake(m, emptyMap()), 0) + .15f)
+    }
+
+    @Test fun dipsHoldTheHandsOnTheBarsAndTheFeetUp() {
+        val m = Presets.all.getValue("Dips")
+        val fr = Baker.frames(m)
+        val g0 = Stage.grip(fr.placed[0], "L")
+        for (ms in fr.placed) {
+            assertEquals(g0[1], Stage.grip(ms, "L")[1], .01)
+            assertTrue(Stage.lowestAll(ms) > .05)
+        }
+        val b = Baker.bake(m, emptyMap())
+        assertTrue(pelvisY(b, Baker.poseFrame(m, b.frames, 1)) < pelvisY(b, 0) - .15f)
+    }
+
+    @Test fun cableOnePulleySitsWhereTheCableStarts() {
+        val m = Presets.all.getValue("One-arm cable lateral raise")
+        val fr = Baker.frames(m)
+        val pu = com.fitnesssupernova.anim.Props.loads(m, fr.placed)[0].pulley!!
+        // a lateral raise with the left arm pulls from a low pulley on the right side
+        assertTrue(pu.toList().toString(), pu[0] < 0.1 && pu[1] < .6)
+    }
+
     @Test fun barbellAndCableHandsGrip() {
         assertTrue(Baker.bake(Presets.all.getValue("Bench press"), emptyMap()).grip.all { it > 0f })
         assertTrue(Baker.bake(Presets.all.getValue("Triceps pushdown"), emptyMap()).grip.all { it > 0f })

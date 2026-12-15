@@ -47,7 +47,9 @@ import com.fitnesssupernova.data.SUPPORT_BENCH
 import com.fitnesssupernova.data.SUPPORT_FEET
 import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
+import com.fitnesssupernova.data.SUPPORT_DIP
 import com.fitnesssupernova.data.SUPPORT_KNEES
+import com.fitnesssupernova.data.SUPPORT_UPPER_BACK
 import com.fitnesssupernova.data.SUPPORT_SEAT
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
@@ -156,7 +158,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
                 Text("${tilt.roundToInt()}°", color = p.accent2, fontWeight = FontWeight.Bold)
             }
             Slider(
-                value = tilt, valueRange = -90f..90f,
+                value = tilt, valueRange = -120f..120f,
                 onValueChange = { nv ->
                     val cur = route.keys[sel]
                     route.keys[sel] = cur + ("body" to ((cur["body"] ?: emptyMap()) + ("x" to nv.roundToInt().toFloat())))
@@ -305,6 +307,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
 private val SUPPORTS = linkedMapOf(
     SUPPORT_FEET to "Standing", SUPPORT_BENCH to "Lying on a bench", SUPPORT_SEAT to "Seated",
     SUPPORT_FLOOR to "On the floor", SUPPORT_KNEES to "Kneeling", SUPPORT_HANG to "Hanging from a bar",
+    SUPPORT_DIP to "Dip bars", SUPPORT_UPPER_BACK to "Upper back on a bench",
 )
 private val VIEWS = listOf(0f to "Front", .6f to "Three-quarter", 1.25f to "Side", 3.14f to "Back")
 

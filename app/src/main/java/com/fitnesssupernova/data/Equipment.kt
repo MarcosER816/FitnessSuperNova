@@ -33,6 +33,7 @@ data class Rig(
     val plateRadius: Double = .225,
     val pulleyHigh: Double = 2.15,
     val pulleyLow: Double = .32,
+    val pulleyMid: Double = 1.25,
     val crossWidth: Double = 2.0,
     val matLength: Double = 1.85,
     val matWidth: Double = .62,
@@ -74,8 +75,9 @@ object Gear {
             Setting("height", "Bar height", "m", 2.25, 1.6, 3.0, .05),
             Setting("width", "Bar width", "m", 1.5, .8, 2.2, .05),
         ), "If the feet would reach the floor in a pull-up, the bar is drawn higher."),
-        Kind("cable", "Cable station", listOf("cable_low", "cable_high"), listOf(
+        Kind("cable", "Cable station", listOf("cable_low", "cable_high", "cable_mid", "cable_one"), listOf(
             Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05, short = "high pulley"),
+            Setting("mid", "Middle pulley height", "m", 1.25, .8, 1.7, .05, short = "middle pulley"),
             Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01, short = "low pulley"),
             Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0, short = "ratio"),
         ), "A 2:1 pulley makes the stack feel half as heavy: logging 40 kg loads the body with 20 kg."),
@@ -112,7 +114,7 @@ object Gear {
                 "dumbbells" -> if (prop == "dumbbells" && e.on("perHand")) r.copy(loadFactor = r.loadFactor * 2) else r
                 "bench" -> r.copy(benchTop = e["height"], seatTop = e["height"])
                 "bar" -> r.copy(barMin = e["height"], barWidth = e["width"])
-                "cable" -> r.copy(pulleyHigh = e["high"], pulleyLow = e["low"], loadFactor = r.loadFactor / e["ratio"].coerceAtLeast(1.0))
+                "cable" -> r.copy(pulleyHigh = e["high"], pulleyLow = e["low"], pulleyMid = e["mid"], loadFactor = r.loadFactor / e["ratio"].coerceAtLeast(1.0))
                 "crossover" -> r.copy(
                     pulleyHigh = e["high"], pulleyLow = e["low"], crossWidth = e["width"],
                     loadFactor = r.loadFactor / e["ratio"].coerceAtLeast(1.0) * (if (e.on("perSide")) 2.0 else 1.0),

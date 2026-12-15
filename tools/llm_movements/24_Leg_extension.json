@@ -1,1 +1,1 @@
-{"keys":[{"hip":{"x":90},"knee":{"x":90}},{"hip":{"x":90},"knee":{"x":5}}],"moves":[1.0,1.6],"holds":[0.1,0.4],"support":"seat","props":["bench"],"viewYaw":1.25}
+{"keys":[{"hip":{"x":90},"knee":{"x":90}},{"hip":{"x":90},"knee":{"x":5}}],"moves":[1.0,1.6],"holds":[0.1,0.4],"support":"bench","props":["bench","leg_extension"],"viewYaw":1.25}

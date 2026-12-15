@@ -3,9 +3,11 @@ package com.fitnesssupernova.anim
 import com.fitnesssupernova.data.Movement
 import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.SUPPORT_BENCH
+import com.fitnesssupernova.data.SUPPORT_DIP
 import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
 import com.fitnesssupernova.data.SUPPORT_SEAT
+import com.fitnesssupernova.data.SUPPORT_UPPER_BACK
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -22,7 +24,16 @@ object Props {
         "barbell" to "Barbell", "barbell_back" to "Barbell on back", "dumbbells" to "Dumbbells", "dumbbell" to "Dumbbell (left)",
         "bench" to "Bench / seat", "mat" to "Mat", "bar" to "Pull-up bar", "cable_low" to "Low cable (shin)", "cable_high" to "High cable (overhead)",
         "crossover_low" to "Two low cables", "crossover_high" to "Two high cables",
+        "cable_mid" to "Middle cable (chest)", "cable_one" to "One-hand cable (left)", "kettlebell" to "Kettlebell / one weight in both hands",
+        "barbell_hips" to "Barbell on the hips", "dip_bars" to "Dip bars", "leg_press" to "Leg press", "leg_extension" to "Leg extension machine",
+        "leg_curl" to "Leg curl machine", "machine_handles" to "Machine handles",
     )
+    private val bothHands = listOf("barbell", "barbell_back", "barbell_hips", "dumbbells", "bar", "cable_low", "cable_high", "cable_mid",
+        "crossover_low", "crossover_high", "kettlebell", "dip_bars", "machine_handles")
+    /** props that carry the logged weight */
+    val loadProps = setOf("barbell", "barbell_back", "barbell_hips", "dumbbells", "dumbbell", "kettlebell", "cable_low", "cable_high", "cable_mid",
+        "crossover_low", "crossover_high", "cable_one", "leg_press", "leg_extension", "leg_curl", "machine_handles")
+    private val pulleyProps = listOf("cable_low", "cable_high", "cable_mid", "crossover_low", "crossover_high", "cable_one")
 
     private const val STEEL = 0xFFB4BAC4.toInt()
     private const val PLATE = 0xFF3B414D.toInt()
@@ -37,8 +48,8 @@ object Props {
     /** how far each hand (left, right) closes: around a bar, a dumbbell or a cable handle */
     fun grip(m: Movement): FloatArray {
         val p = m.props
-        val both = listOf("barbell", "barbell_back", "dumbbells", "bar", "cable_low", "cable_high", "crossover_low", "crossover_high").any { it in p }
-        return floatArrayOf(if (both || "dumbbell" in p) 1f else 0f, if (both) 1f else 0f)
+        val both = m.support == SUPPORT_DIP || bothHands.any { it in p }
+        return floatArrayOf(if (both || "dumbbell" in p || "cable_one" in p) 1f else 0f, if (both) 1f else 0f)
     }
 
     /** The pieces of a movement and their 3×4 rows (unit shape → room) for every frame, frame-major. */
@@ -62,6 +73,9 @@ object Props {
             cyl(color, mid(a, b), scale(d, 1 / l), l, radius)
         }
         /** box with sizes along x (width), y (height), z (depth); [fwd] = its z direction on the floor */
+        /** box along any three perpendicular unit axes, with its sizes along them */
+        fun boxAxes(color: Int, c: DoubleArray, ax: DoubleArray, sx: Double, ay: DoubleArray, sy: Double, az: DoubleArray, sz: Double) =
+            put(BOX, color, c, scale(ax, sx), scale(ay, sy), scale(az, sz))
         fun box(color: Int, c: DoubleArray, sx: Double, sy: Double, sz: Double, fwd: DoubleArray = doubleArrayOf(0.0, 0.0, 1.0)) {
             val z = flat(fwd); val x = doubleArrayOf(z[2], 0.0, -z[0])
             put(BOX, color, c, scale(x, sx), doubleArrayOf(0.0, sy, 0.0), scale(z, sz))
@@ -74,6 +88,7 @@ object Props {
         val f0 = frames[0]
         val gl = frames.map { Stage.grip(it, "L") }
         val gr = frames.map { Stage.grip(it, "R") }
+        val i2 = Baker.poseFrame(m, frames.size, 1)
         val pelvis = Stage.pt(f0, Stage.points[0])
         val head = Stage.pt(f0, Stage.points[4])
 
@@ -110,8 +125,55 @@ object Props {
                     for (x in listOf(-rig.barWidth / 2 - .01, rig.barWidth / 2 + .01)) f.box(FRAME, doubleArrayOf(x, (y + .06) / 2, z), .06, y + .06, .06)
                 }
             }
-            "cable_low", "cable_high" -> cables(out, gl, gr, high = p == "cable_high", apart = false, rig)
-            "crossover_low", "crossover_high" -> cables(out, gl, gr, high = p == "crossover_high", apart = true, rig)
+            "cable_low", "cable_high", "cable_mid", "crossover_low", "crossover_high" -> cables(out, gl, gr, p, rig)
+            "cable_one" -> {
+                val pulley = pulleys(gl, gr, p, rig, i2)[0]
+                out.forEachIndexed { i, f ->
+                    column(f, pulley[0] + (if (pulley[0] > gl[0][0]) .08 else -.08), pulley[2], pulley, doubleArrayOf(0.0, 0.0, 1.0))
+                    f.cylBetween(CABLE, pulley, gl[i], .006)
+                    val w = f.ms[Skeleton.index.getValue("wristL")]
+                    f.cyl(STEEL, gl[i], unit(doubleArrayOf(w[0], w[1], w[2])), .13, .014)
+                }
+            }
+            "kettlebell" -> out.forEachIndexed { i, f ->
+                val c = mid(gl[i], gr[i]); var d = sub(gl[i], gr[i]); val l = norm(d)
+                d = if (l < .05) doubleArrayOf(1.0, 0.0, 0.0) else scale(d, 1 / l)
+                f.cyl(STEEL, c, d, maxOf(.14, l + .04), .012)
+                f.cyl(PLATE, add(c, doubleArrayOf(0.0, -.13, 0.0)), doubleArrayOf(0.0, 1.0, 0.0), .15, .09)
+            }
+            "barbell_hips" -> out.forEach { f ->
+                val pv = f.ms[Skeleton.index.getValue("pelvis")]
+                barbell(f, Stage.pt(f.ms, HIPS), unit(doubleArrayOf(pv[0], pv[1], pv[2])), rig)
+            }
+            "dip_bars" -> {
+                val y = if (m.support == SUPPORT_DIP) barY else frames.indices.maxOf { (gl[it][1] + gr[it][1]) / 2 }
+                val zc = (gl[0][2] + gr[0][2]) / 2
+                val xs = listOf(gl[0][0] + .02, gr[0][0] - .02)
+                out.forEach { f ->
+                    for (x in xs) {
+                        f.cyl(STEEL, doubleArrayOf(x, y, zc), doubleArrayOf(0.0, 0.0, 1.0), .8, .02)
+                        for (z in listOf(zc - .35, zc + .35)) f.box(FRAME, doubleArrayOf(x, (y - .02) / 2, z), .05, y - .02, .05)
+                    }
+                }
+            }
+            "leg_press" -> legPress(out, m, frames, i2)
+            "leg_extension", "leg_curl" -> legPad(out, frames, i2)
+            "machine_handles" -> {
+                val piv = listOf("L", "R").map { s ->
+                    val sh = Stage.pt(f0, Stage.points.first { it.bone == Skeleton.index.getValue("shoulder$s") })
+                    doubleArrayOf(sh[0] + (if (sh[0] > 0) .3 else -.3), sh[1] + .3, sh[2] - .2)
+                }
+                val h = piv.maxOf { it[1] } + .1; val zb = piv.minOf { it[2] } - .1
+                out.forEachIndexed { i, f ->
+                    for ((k, g) in listOf(gl[i], gr[i]).withIndex()) {
+                        val w = f.ms[Skeleton.index.getValue(if (k == 0) "wristL" else "wristR")]
+                        f.cyl(STEEL, g, unit(doubleArrayOf(w[0], w[1], w[2])), .15, .016)
+                        f.cylBetween(FRAME, piv[k], g, .022)
+                    }
+                    f.box(FRAME, doubleArrayOf(0.0, h / 2, zb), .14, h, .1)
+                    f.cylBetween(FRAME, piv[0], piv[1], .03)
+                }
+            }
         }
         val pieces = out[0].shapes
         val rows = FloatArray(out.size * pieces.size * 12)
@@ -137,9 +199,13 @@ object Props {
     /** a bench under the back (lying), a seat under the hips (sitting), or a bench under the right hand (standing) */
     private fun benchFor(m: Movement, f0: Array<DoubleArray>, pelvis: DoubleArray, head: DoubleArray, gr: List<DoubleArray>, rig: Rig): (Frame) -> Unit =
         when (m.support) {
-            SUPPORT_BENCH -> {
+            SUPPORT_BENCH -> if (kotlin.math.abs(Stage.trunkIncline(f0)) >= Stage.FLAT_BENCH) adjustableBench(f0, rig) else {
                 val d = flat(sub(head, pelvis))
-                val a = sub(pelvis, scale(d, .16)); val h = add(head, scale(d, .06))
+                // a leg curl bench reaches the knees, so the thighs lie on it
+                val kn = Skeleton.index.getValue("kneeL")
+                val knee = Poser.ap(f0[kn], Skeleton.bones[kn].p)
+                val back = if ("leg_curl" in m.props) maxOf(.16, dot(sub(pelvis, knee), d) - .04) else .16
+                val a = sub(pelvis, scale(d, back)); val h = add(head, scale(d, .06))
                 val len = norm(flat3(sub(h, a))); val c = mid(a, h)
                 val top = rig.benchTop
                 fun(f: Frame) {
@@ -154,7 +220,16 @@ object Props {
                     f.box(FRAME, doubleArrayOf(c[0], (top - .08) / 2, c[2] - .02), .08, top - .08, .08)
                 }
             }
-            else -> {
+            SUPPORT_UPPER_BACK -> {
+                // a bench across the back, its front edge at the shoulder blades
+                val d = flat(sub(head, pelvis)); val bp = Stage.pt(f0, Stage.points[2]); val top = rig.benchTop
+                val c = add(doubleArrayOf(bp[0], 0.0, bp[2]), scale(d, .14))
+                fun(f: Frame) {
+                    f.box(PAD, doubleArrayOf(c[0], top - .04, c[2]), 1.2, .08, .36, d)
+                    f.box(FRAME, doubleArrayOf(c[0], (top - .08) / 2, c[2]), .9, top - .08, .1, d)
+                }
+            }
+            else -> footBench(f0, rig) ?: run {
                 val g = gr.minBy { it[1] }; val top = if (rig.benchTop != Rig().benchTop) rig.benchTop else (g[1] - .03).coerceIn(.3, .75)
                 fun(f: Frame) {
                     f.box(PAD, doubleArrayOf(g[0], top - .04, g[2] - .15), .3, .08, .9)
@@ -164,31 +239,41 @@ object Props {
         }
 
     /**
-     * A cable station, pulley at shin height (low) or overhead (high): one column in front of the body
-     * with a handle bar between the hands, or ([apart]) a column on each side with a handle per hand (crossover).
-     */
-    /**
-     * Where the pulleys are: one in front of the hands ([apart] = false), or one on each side (left hand first).
+     * Where the pulleys are, for a cable prop: one in front of the hands (cable_low / _mid / _high), one on each side
+     * (crossovers, left hand first), or, for the one-hand cable, along the line the hand pulls away from: the cable
+     * points at its pulley at the start of the rep (pose 1, frame 0) and the hand moves away from it toward pose 2 (frame [i2]).
      * Also used by the strain model, since the cable pulls the hands toward them.
      */
-    fun pulleys(gl: List<DoubleArray>, gr: List<DoubleArray>, high: Boolean, apart: Boolean, rig: Rig = Rig()): List<DoubleArray> {
+    fun pulleys(gl: List<DoubleArray>, gr: List<DoubleArray>, prop: String, rig: Rig = Rig(), i2: Int = 0): List<DoubleArray> {
         val n = gl.size
-        val py = if (high) rig.pulleyHigh else rig.pulleyLow
-        return if (!apart) {
-            val mids = (0 until n).map { mid(gl[it], gr[it]) }
-            val z = if (high) mids.sumOf { it[2] } / n + .3 else mids.maxOf { it[2] } + .45
-            listOf(doubleArrayOf(mids.sumOf { it[0] } / n, py, z))
-        } else {
-            val z = (0 until n).sumOf { (gl[it][2] + gr[it][2]) / 2 } / n - .1
-            val x = rig.crossWidth / 2
-            listOf(doubleArrayOf(x, py, z), doubleArrayOf(-x, py, z))
+        val py = when { prop.endsWith("high") -> rig.pulleyHigh; prop.endsWith("mid") -> rig.pulleyMid; else -> rig.pulleyLow }
+        return when (prop) {
+            "cable_one" -> {
+                val a = gl[0]; val b = gl[i2.coerceIn(0, n - 1)]
+                val d = sub(a, b); val l = norm(d)
+                val u = if (l < .05) doubleArrayOf(0.0, 0.0, 1.0) else scale(d, 1 / l)
+                val q = add(a, scale(u, .9))
+                listOf(doubleArrayOf(q[0], q[1].coerceIn(.1, 2.3), q[2]))
+            }
+            "crossover_low", "crossover_high" -> {
+                val z = (0 until n).sumOf { (gl[it][2] + gr[it][2]) / 2 } / n - .1
+                val x = rig.crossWidth / 2
+                listOf(doubleArrayOf(x, py, z), doubleArrayOf(-x, py, z))
+            }
+            else -> {
+                val mids = (0 until n).map { mid(gl[it], gr[it]) }
+                // high: above the middle of the hands' path, a little in front, so the cable stretches as they pull down
+                val z = if (prop == "cable_high") (mids.minOf { it[2] } + mids.maxOf { it[2] }) / 2 + .15 else mids.maxOf { it[2] } + .45
+                listOf(doubleArrayOf(mids.sumOf { it[0] } / n, py, z))
+            }
         }
     }
 
-    private fun cables(out: List<Frame>, gl: List<DoubleArray>, gr: List<DoubleArray>, high: Boolean, apart: Boolean, rig: Rig) {
+    /** a cable station: one column in front with a handle bar between the hands, or a column on each side with a handle per hand */
+    private fun cables(out: List<Frame>, gl: List<DoubleArray>, gr: List<DoubleArray>, prop: String, rig: Rig) {
         val n = out.size
-        val ps = pulleys(gl, gr, high, apart, rig)
-        if (!apart) {
+        val ps = pulleys(gl, gr, prop, rig)
+        if (!prop.startsWith("crossover")) {
             val mids = (0 until n).map { mid(gl[it], gr[it]) }
             val pulley = ps[0]; val x = pulley[0]; val z = pulley[2]
             out.forEachIndexed { i, f ->
@@ -210,6 +295,129 @@ object Props {
         }
     }
 
+    // ---------- machines ----------
+    /** across the front of the hips, where a hip-thrust bar rests */
+    val HIPS = Stage.Pt(Skeleton.index.getValue("pelvis"), floatArrayOf(0f, .86f, .15f), 0.0, 0)
+    /** the balls of the feet (a leg press platform) */
+    private fun foot(s: String) = Stage.Pt(Skeleton.index.getValue("ankle$s"), floatArrayOf(if (s == "L") .125f else -.125f, .025f, .09f), 0.0, 0)
+    fun feet(ms: Array<DoubleArray>) = mid(Stage.pt(ms, foot("L")), Stage.pt(ms, foot("R")))
+    /** low on the shin, where a leg extension or leg curl pad sits */
+    fun shin(ms: Array<DoubleArray>, s: String) =
+        Stage.pt(ms, Stage.Pt(Skeleton.index.getValue("knee$s"), floatArrayOf(if (s == "L") .117f else -.117f, .14f, -.01f), 0.0, 0))
+
+    /** the way a point moves from pose 1 (frame 0) to pose 2 (frame [i2]): the way the machine resists */
+    private fun way(at: (Array<DoubleArray>) -> DoubleArray, frames: List<Array<DoubleArray>>, i2: Int): DoubleArray {
+        val d = sub(at(frames[i2.coerceIn(0, frames.size - 1)]), at(frames[0])); val l = norm(d)
+        return if (l < .02) UP else scale(d, 1 / l)
+    }
+
+    private fun legPress(out: List<Frame>, m: Movement, frames: List<Array<DoubleArray>>, i2: Int) {
+        val n = way(::feet, frames, i2)
+        val x = doubleArrayOf(1.0, 0.0, 0.0)
+        val h = unit(cross(n, x))
+        val c0 = feet(frames[0])
+        val railStart = add(c0, scale(h, -.28))
+        out.forEach { f ->
+            val c = add(feet(f.ms), scale(n, .035))
+            f.boxAxes(PLATE, c, x, .7, n, .04, h, .55)
+            for (s in listOf(-.45, .45)) f.cyl(PLATE, add(add(c, scale(n, .2)), scale(x, s)), x, .08, .2)
+            for (s in listOf(-.3, .3)) {
+                val a = add(railStart, scale(x, s))
+                f.cylBetween(STEEL, a, add(a, scale(n, 1.1)), .025)
+                f.box(FRAME, doubleArrayOf(a[0], a[1].coerceAtLeast(.05) / 2, a[2]), .06, a[1].coerceAtLeast(.05), .06)
+            }
+        }
+    }
+
+    private fun legPad(out: List<Frame>, frames: List<Array<DoubleArray>>, i2: Int) {
+        val wl = way({ shin(it, "L") }, frames, i2); val wr = way({ shin(it, "R") }, frames, i2)
+        val kn = Skeleton.index.getValue("kneeR")
+        val k0 = Poser.ap(frames[0][kn], Skeleton.bones[kn].p)
+        val pivot = doubleArrayOf(-.3, k0[1], k0[2])
+        out.forEach { f ->
+            val c = mid(add(shin(f.ms, "L"), scale(wl, .07)), add(shin(f.ms, "R"), scale(wr, .07)))
+            f.cyl(PAD, c, doubleArrayOf(1.0, 0.0, 0.0), .5, .045)
+            f.cylBetween(FRAME, pivot, doubleArrayOf(-.3, c[1], c[2]), .025)
+            f.box(FRAME, doubleArrayOf(-.3, pivot[1] / 2, pivot[2]), .06, pivot[1], .06)
+        }
+    }
+
+    /** a bench set at an angle: a seat under the hips and a back pad along the trunk (incline, upright or decline) */
+    private fun adjustableBench(f0: Array<DoubleArray>, rig: Rig): (Frame) -> Unit {
+        val top = rig.benchTop
+        val pv = Stage.pt(f0, Stage.points[0]); val up = Stage.pt(f0, Stage.points[3])
+        val t = unit(sub(up, pv))
+        val pm = f0[Skeleton.index.getValue("pelvis")]
+        var nb = unit(doubleArrayOf(-pm[8], -pm[9], -pm[10]))
+        nb = unit(sub(nb, scale(t, dot(nb, t))))
+        val w = unit(cross(t, nb))
+        val a = add(pv, scale(t, .02)); val e = add(up, scale(t, .3))
+        val c = add(mid(a, e), scale(nb, .16))
+        val len = norm(sub(e, a))
+        val fwd = flat(scale(t, -1.0))
+        return fun(f: Frame) {
+            f.box(PAD, doubleArrayOf(pv[0], top - .04, pv[2]), .34, .08, .38, fwd)
+            f.box(FRAME, doubleArrayOf(pv[0], (top - .08) / 2, pv[2]), .08, top - .08, .08)
+            f.boxAxes(PAD, c, w, .3, nb, .07, t, len)
+            val foot = doubleArrayOf(c[0], 0.0, c[2]); val brace = add(c, scale(nb, .04))
+            if (brace[1] > top) f.cylBetween(FRAME, foot, brace, .025)
+        }
+    }
+
+    /** standing with one foot up behind (Bulgarian split squat): a bench under that foot's toes */
+    private fun footBench(f0: Array<DoubleArray>, rig: Rig): ((Frame) -> Unit)? {
+        val toes = listOf("L", "R").map { s ->
+            Stage.pt(f0, Stage.Pt(Skeleton.index.getValue("ankle$s"), floatArrayOf(if (s == "L") .13f else -.13f, .02f, .15f), 0.0, 0))
+        }
+        val t = toes.maxBy { it[1] }
+        if (t[1] < .25) return null
+        val top = (t[1] - .02).coerceIn(.3, .75)
+        return fun(f: Frame) {
+            f.box(PAD, doubleArrayOf(t[0], top - .04, t[2] - .3), .3, .08, .75)
+            f.box(FRAME, doubleArrayOf(t[0], (top - .08) / 2, t[2] - .3), .1, top - .08, .6)
+        }
+    }
+
+    /**
+     * A share of the weight, where it is held in a posed body, and what it resists: the pull toward a pulley, or a
+     * direction ([dir], up for a free weight; a machine resists the way its pad or handle moves from pose 1 to pose 2).
+     */
+    class Load(val share: Double, val at: (Array<DoubleArray>) -> DoubleArray, val pulley: DoubleArray?, val dir: DoubleArray = UP) {
+        /** how far the load has moved against what holds it back */
+        fun pos(ms: Array<DoubleArray>): Double {
+            val q = at(ms)
+            return pulley?.let { pu -> sqrt((0 until 3).sumOf { (q[it] - pu[it]).let { d -> d * d } }) } ?: dot(q, dir)
+        }
+    }
+
+    /** where the weight of a movement is: a bar, dumbbells, a cable, a machine pad or handles (one entry per part) */
+    fun loads(m: Movement, frames: List<Array<DoubleArray>>, rig: Rig = Rig()): List<Load> {
+        val gripL: (Array<DoubleArray>) -> DoubleArray = { Stage.grip(it, "L") }
+        val gripR: (Array<DoubleArray>) -> DoubleArray = { Stage.grip(it, "R") }
+        val hands: (Array<DoubleArray>) -> DoubleArray = { mid(Stage.grip(it, "L"), Stage.grip(it, "R")) }
+        val back = Stage.Pt(Skeleton.index.getValue("t3"), floatArrayOf(0f, 1.46f, -.12f), 0.0, 0)
+        val p = m.props
+        val i2 = Baker.poseFrame(m, frames.size, 1)
+        val gl by lazy { frames.map(gripL) }
+        val gr by lazy { frames.map(gripR) }
+        val cable = pulleyProps.firstOrNull { it in p }
+        return when {
+            "barbell_back" in p -> listOf(Load(1.0, { Stage.pt(it, back) }, null))
+            "barbell_hips" in p -> listOf(Load(1.0, { Stage.pt(it, HIPS) }, null))
+            "barbell" in p -> listOf(Load(1.0, hands, null))
+            "dumbbells" in p -> listOf(Load(.5, gripL, null), Load(.5, gripR, null))
+            "dumbbell" in p -> listOf(Load(1.0, gripL, null))
+            "kettlebell" in p -> listOf(Load(1.0, hands, null))
+            cable == "cable_one" -> listOf(Load(1.0, gripL, pulleys(gl, gr, cable, rig, i2)[0]))
+            cable != null && cable.startsWith("crossover") -> pulleys(gl, gr, cable, rig).let { listOf(Load(.5, gripL, it[0]), Load(.5, gripR, it[1])) }
+            cable != null -> listOf(Load(1.0, hands, pulleys(gl, gr, cable, rig)[0]))
+            "leg_press" in p -> listOf(Load(1.0, ::feet, null, way(::feet, frames, i2)))
+            "leg_extension" in p || "leg_curl" in p -> listOf("L", "R").map { s -> val at = { ms: Array<DoubleArray> -> shin(ms, s) }; Load(.5, at, null, way(at, frames, i2)) }
+            "machine_handles" in p -> listOf(Load(.5, gripL, null, way(gripL, frames, i2)), Load(.5, gripR, null, way(gripR, frames, i2)))
+            else -> listOf(Load(1.0, hands, null)) // anything else held: assume the hands move it
+        }
+    }
+
     private fun column(f: Frame, x: Double, z: Double, pulley: DoubleArray, wheelAxis: DoubleArray) {
         val h = maxOf(2.3, pulley[1] + .15)
         f.box(FRAME, doubleArrayOf(x, h / 2, z), .1, h, .1)
@@ -224,6 +432,9 @@ object Props {
     private fun mid(a: DoubleArray, b: DoubleArray) = DoubleArray(3) { (a[it] + b[it]) / 2 }
     private fun norm(a: DoubleArray) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
     private fun unit(a: DoubleArray) = scale(a, 1 / norm(a).coerceAtLeast(1e-9))
+    private fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    private fun cross(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    private val UP = doubleArrayOf(0.0, 1.0, 0.0)
     private fun flat3(a: DoubleArray) = doubleArrayOf(a[0], 0.0, a[2])
     /** horizontal unit direction (z if [a] is vertical) */
     private fun flat(a: DoubleArray): DoubleArray {
