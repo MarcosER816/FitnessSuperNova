@@ -81,7 +81,8 @@ class MotionTest {
         val b = Baker.bake(m, emptyMap())
         val nm = Poser.NK * 2
         val top = frameAt(b, (m.holdTime(0) + m.moveTime(0) + m.holdTime(1) / 2).toDouble())
-        assertTrue(b.bulge[top * nm + idx("bic")] > b.bulge[top * nm + Poser.NK + idx("bic")] + 0.3f)
+        // neutral (hammer) grip: the biceps shortens less than with palms up, but clearly more than the idle right arm
+        assertTrue(b.bulge[top * nm + idx("bic")] > b.bulge[top * nm + Poser.NK + idx("bic")] + 0.15f)
     }
 
     private fun pelvisY(b: Baked, f: Int) = ((f * b.nb + Skeleton.index.getValue("pelvis")) * 12).let { b.rows[it + 5] * .93f + b.rows[it + 7] } // row 1 · (0, .93, 0, 1)
@@ -91,6 +92,34 @@ class MotionTest {
         // pelvis about a body-half above the bench top, not standing (0.93)
         val y = pelvisY(b, 0)
         assertTrue("pelvis at $y", y in (Stage.BENCH_TOP + .05).toFloat()..(Stage.BENCH_TOP + .25).toFloat())
+    }
+
+    private fun worldY(b: Baked, f: Int, bone: String, p: FloatArray) =
+        ((f * b.nb + Skeleton.index.getValue(bone)) * 12).let { b.rows[it + 4] * p[0] + b.rows[it + 5] * p[1] + b.rows[it + 6] * p[2] + b.rows[it + 7] }
+
+    @Test fun cableCrunchKneelsOnTheFloor() {
+        val b = Baker.bake(Presets.all.getValue("Cable crunch"), emptyMap())
+        val knee = Skeleton.bones[Skeleton.index.getValue("kneeL")]
+        for (f in 0 until b.frames) {
+            // knees and ankles rest on the mat instead of the body floating on its toes
+            val k = worldY(b, f, "kneeL", knee.p)
+            val a = worldY(b, f, "kneeL", knee.end!!)
+            assertTrue("knee at $k", k in 0f..0.15f)
+            assertTrue("ankle at $a", a in 0f..0.15f)
+            assertTrue(pelvisY(b, f) > k + .3f)
+        }
+    }
+
+    @Test fun barbellAndCableHandsGrip() {
+        assertTrue(Baker.bake(Presets.all.getValue("Bench press"), emptyMap()).grip.all { it > 0f })
+        assertTrue(Baker.bake(Presets.all.getValue("Triceps pushdown"), emptyMap()).grip.all { it > 0f })
+        val run = Baker.bake(Presets.all.getValue("Run"), emptyMap())
+        assertTrue(run.grip.all { it == 0f })
+        // the grip survives the baked file
+        val g = Baker.bake(Presets.all.getValue("Deadlift"), emptyMap())
+        val f = java.io.File.createTempFile("grip", ".bin").apply { deleteOnExit() }
+        Baked.write(f, 7, g)
+        assertTrue(Baked.read(f)!!.second.grip.contentEquals(g.grip))
     }
 
     @Test fun pullUpRisesAndKeepsFeetOffTheFloor() {

@@ -30,7 +30,7 @@ data class Movement(
     val keys: List<Map<String, Map<String, Float>>> = emptyList(),
     /** one full loop when [moves] is empty (split evenly between the poses) */
     val seconds: Float = 2.4f,
-    /** what holds the body up: [SUPPORT_FEET], [SUPPORT_BENCH], [SUPPORT_SEAT], [SUPPORT_FLOOR] or [SUPPORT_HANG] */
+    /** what holds the body up: [SUPPORT_FEET], [SUPPORT_BENCH], [SUPPORT_SEAT], [SUPPORT_FLOOR], [SUPPORT_KNEES] or [SUPPORT_HANG] */
     val support: String = SUPPORT_FEET,
     /** equipment drawn with the body, see anim/Props.kt (barbell, dumbbells, bench, bar, cable_low, cable_high, ...) */
     val props: List<String> = emptyList(),
@@ -56,6 +56,8 @@ const val SUPPORT_BENCH = "bench"
 const val SUPPORT_SEAT = "seat"
 const val SUPPORT_FLOOR = "floor"
 const val SUPPORT_HANG = "hang"
+/** kneeling: the shins lie on the floor and stay there; bending the hips brings the trunk down (cable crunch) */
+const val SUPPORT_KNEES = "knees"
 
 @Serializable
 data class SetPlan(val reps: Int = 10, val weight: Double = 0.0)

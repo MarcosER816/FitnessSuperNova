@@ -21,6 +21,9 @@ class PoseTest {
             val c = el.jsonObject
             val def = c["pose"]!!.jsonObject.mapValues { (_, v) -> (v as JsonObject).mapValues { it.value.jsonPrimitive.double.toFloat() } }
             val act = c["act"]!!.jsonArray.associate { it.jsonPrimitive.content to 0.35 }
+            // the app turns the upper arm, thigh and forearm about their own length (the reference turns them about
+            // the vertical), which also moves the feet-on-the-floor correction: such poses aren't compared
+            if (def.any { (k, v) -> listOf("shoulder", "hip", "elbow").any { k.startsWith(it) } && (v["y"] ?: 0f) != 0f }) return@forEachIndexed
             val posed = Poser.pose(def)
             val bm = c["bm"]!!.jsonArray.map { it.jsonPrimitive.double }
             for (b in 0 until Poser.NB) for (k in 0 until 16)

@@ -143,10 +143,18 @@ object Poser {
                     else { if (ang.x > 0) ang.x *= f; if (ang.z > 0) ang.z *= f }
                 }
                 fun r(a: Char) = ang[a] * d(a) * PI / 180 / dv * (if (src.key == "waist" && a == 'x') 1 - share else 1.0)
+                // a turn ("y") of the upper arm, thigh or forearm spins the limb about its own length,
+                // so the hand or foot stays in line with it instead of swinging round the vertical
+                val twist = src.end?.takeIf { src.type == "shoulder" || src.type == "hip" || src.type == "elbow" }?.let { e ->
+                    val v = doubleArrayOf((e[0] - src.p[0]).toDouble(), (e[1] - src.p[1]).toDouble(), (e[2] - src.p[2]).toDouble())
+                    val l = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+                    // the limb points down: turning about minus its direction is the old turn about +y, tilted along the limb
+                    mAx(-v[0] / l, -v[1] / l, -v[2] / l, r('y'))
+                } ?: mR('y', r('y'))
                 val r0 = if (src.type == "shoulder" || src.type == "hip") {
                     val rx = r('x'); val rz = r('z'); val g = hypot(rx, rz)
-                    mul(if (g > 1e-6) mAx(rx / g, 0.0, rz / g, g) else ident(), mR('y', r('y')))
-                } else mul(mul(mR('z', r('z')), mR('x', r('x'))), mR('y', r('y')))
+                    mul(if (g > 1e-6) mAx(rx / g, 0.0, rz / g, g) else ident(), twist)
+                } else mul(mul(mR('z', r('z')), mR('x', r('x'))), twist)
                 l = mul(mul(mT(p[0].toDouble(), p[1].toDouble(), p[2].toDouble()), r0), mT(-p[0].toDouble(), -p[1].toDouble(), -p[2].toDouble()))
             }
             if (b.key == "pelvis") l = mul(mul(mT(0.0, .88, 0.0), mR('x', pf)), mT(0.0, -.88, 0.0))

@@ -31,7 +31,7 @@ window.render=(glbB64,vs,fs,NK,mus,view,motion)=>{
  const e=[view.tx+view.dist*Math.cos(view.pitch)*Math.sin(view.yaw),view.ty+view.dist*Math.sin(view.pitch),view.tz+view.dist*Math.cos(view.pitch)*Math.cos(view.yaw)];
  const vp=mul(persp(32*Math.PI/180,540/960,0.05,20),look(e,[view.tx,view.ty,view.tz]));
  gl.uniformMatrix4fv(gl.getUniformLocation(p,'uVP'),false,vp);gl.uniform3fv(gl.getUniformLocation(p,'uEye'),e);
- gl.uniform3f(gl.getUniformLocation(p,'uTissue'),view.tissue,view.tissue,view.tissue);gl.uniform4fv(gl.getUniformLocation(p,'uMus'),new Float32Array(mus));gl.uniform1f(gl.getUniformLocation(p,'uDesat'),view.deep?0.75:0);if(motion){gl.uniform4fv(gl.getUniformLocation(p,'uB'),new Float32Array(motion.rows));const ms=new Float32Array(Math.ceil(NK*2/4)*4);ms.set(motion.bulge);gl.uniform4fv(gl.getUniformLocation(p,'uMs'),ms);}
+ gl.uniform3f(gl.getUniformLocation(p,'uTissue'),view.tissue,view.tissue,view.tissue);gl.uniform4fv(gl.getUniformLocation(p,'uMus'),new Float32Array(mus));gl.uniform1f(gl.getUniformLocation(p,'uDesat'),view.deep?0.75:0);if(motion){gl.uniform4fv(gl.getUniformLocation(p,'uB'),new Float32Array(motion.rows));const ms=new Float32Array(Math.ceil(NK*2/4)*4);ms.set(motion.bulge);gl.uniform4fv(gl.getUniformLocation(p,'uMs'),ms);gl.uniform2f(gl.getUniformLocation(p,'uGrip'),motion.grip[0],motion.grip[1]);}
  const keys=view.deep?['_POSITION_DEEP','_NORMAL_DEEP','_COLOR_DEEP','_MUSC_DEEP','JOINTS_0','WEIGHTS_0','_BULGE_DEEP','_BULGE_N_DEEP']:['POSITION','NORMAL','COLOR_0','_MUSC','JOINTS_0','WEIGHTS_0','_BULGE','_BULGE_N'];
  for(const m of meshes){['aPos','aNor','aCol','aMus','aJ','aW','aBl','aBn'].forEach((n,i)=>{const a=m.at[keys[i]],loc=gl.getAttribLocation(p,n);if(loc<0)return;const b=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a.data,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,a.n,a.type,a.norm,0,0);});
@@ -86,21 +86,30 @@ function colors(focus, selected) {
   if (motionDir) {
     const names = (process.argv[4] || 'Squat,Biceps_curl').split(',');
     const readMotion = f => { const b = fs.readFileSync(f); const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-      if (dv.getInt32(4, true) !== 2) throw new Error(f + ': not a v2 motion file');
+      if (dv.getInt32(4, true) !== 3) throw new Error(f + ': not a v3 motion file');
       const nb = dv.getInt32(12, true), nm = dv.getInt32(16, true), frames = dv.getInt32(20, true), np = dv.getInt32(28, true);
       const view = [0, 1, 2, 3, 4].map(i => dv.getFloat32(32 + i * 4, true));
-      const pieces = []; for (let i = 0; i < np; i++) pieces.push([dv.getInt32(52 + i * 8, true), dv.getInt32(56 + i * 8, true) & 0xFFFFFF]);
-      const off = 52 + np * 8;
+      const grip = [dv.getFloat32(52, true), dv.getFloat32(56, true)];
+      const pieces = []; for (let i = 0; i < np; i++) pieces.push([dv.getInt32(60 + i * 8, true), dv.getInt32(64 + i * 8, true) & 0xFFFFFF]);
+      const off = 60 + np * 8;
       const fl = new Float32Array(b.buffer.slice(b.byteOffset + off, b.byteOffset + b.byteLength));
       const R = frames * nb * 12, M = frames * nm;
       return { frames, view, frame: f => ({ rows: Array.from(fl.subarray(f * nb * 12, (f + 1) * nb * 12)), bulge: Array.from(fl.subarray(R + f * nm, R + (f + 1) * nm)),
-        pieces, view, props: Array.from(fl.subarray(R + M + f * np * 12, R + M + (f + 1) * np * 12)) }) }; };
+        pieces, view, grip, props: Array.from(fl.subarray(R + M + f * np * 12, R + M + (f + 1) * np * 12)) }) }; };
     for (const name of names) {
       const m = readMotion(path.join(motionDir, name + '.bin'));
       for (const ph of (process.env.PHASES ? process.env.PHASES.split(',').map(Number) : [0, 0.25, 0.5])) {
         const f = Math.floor(ph * m.frames);
+        const fr = m.frame(f);
+        let cam = framing(m.view);
+        // HAND=L or R: close-up of that hand (mid-hand of the wrist bone, posed)
+        if (process.env.HAND) {
+          const bi = process.env.HAND === 'L' ? 7 : 14, q = process.env.HAND === 'L' ? [0.3275, 0.81, 0.03] : [-0.3275, 0.81, 0.03];
+          const r = fr.rows.slice(bi * 12, bi * 12 + 12), at = k => r[k * 4] * q[0] + r[k * 4 + 1] * q[1] + r[k * 4 + 2] * q[2] + r[k * 4 + 3];
+          cam = { ...cam, tx: at(0), ty: at(1), tz: at(2), dist: Number(process.env.HANDDIST || 0.55), pitch: Number(process.env.PITCH || 0.15) };
+        }
         const err = await page.evaluate(([g, v, f2, n, mu, w, mo]) => window.render(g, v, f2, n, mu, w, mo),
-          [glb, vs, fs_, muscles.length, colors(), framing(m.view), m.frame(f)]);
+          [glb, vs, fs_, muscles.length, colors(), cam, fr]);
         if (err) console.log(name, 'GL error', err);
         await page.screenshot({ path: path.join(out, `${name}_${String(Math.round(ph * 100)).padStart(3, '0')}.png`) });
       }

@@ -47,6 +47,7 @@ import com.fitnesssupernova.data.SUPPORT_BENCH
 import com.fitnesssupernova.data.SUPPORT_FEET
 import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
+import com.fitnesssupernova.data.SUPPORT_KNEES
 import com.fitnesssupernova.data.SUPPORT_SEAT
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
@@ -303,7 +304,7 @@ fun MovementScreen(route: Route.ExerciseMovement) {
 
 private val SUPPORTS = linkedMapOf(
     SUPPORT_FEET to "Standing", SUPPORT_BENCH to "Lying on a bench", SUPPORT_SEAT to "Seated",
-    SUPPORT_FLOOR to "On the floor", SUPPORT_HANG to "Hanging from a bar",
+    SUPPORT_FLOOR to "On the floor", SUPPORT_KNEES to "Kneeling", SUPPORT_HANG to "Hanging from a bar",
 )
 private val VIEWS = listOf(0f to "Front", .6f to "Three-quarter", 1.25f to "Side", 3.14f to "Back")
 

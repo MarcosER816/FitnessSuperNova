@@ -337,6 +337,8 @@ def write_skeleton(path, skel, cat):
          "object Skeleton {",
          "    val joints: Map<String, JointType> = mapOf("]
     for k, jt in skel["joints"].items():
+        # the app's own change: the forearm turns all the way to an overhand grip (0 = palms forward, 90 = palms in, 180 = palms back)
+        if k == "elbow": jt = {**jt, "d": [[d[0], "Turn palm (0 forward, 90 in, 180 back)", d[2], 180, d[4]] if d[0] == "y" else d for d in jt["d"]]}
         dofs = ", ".join(f'Dof(\'{d[0]}\', {kstr(d[1])}, {float(d[2])}f, {float(d[3])}f, "{d[4]}")' for d in jt["d"])
         L.append(f'        "{k}" to JointType(listOf({dofs})),')
     L += ["    )", "", "    val bones: List<Bone> = listOf("]

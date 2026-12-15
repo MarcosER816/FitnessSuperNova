@@ -6,6 +6,7 @@ import com.fitnesssupernova.data.SUPPORT_BENCH
 import com.fitnesssupernova.data.SUPPORT_FEET
 import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
+import com.fitnesssupernova.data.SUPPORT_KNEES
 import com.fitnesssupernova.data.SUPPORT_SEAT
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -28,7 +29,8 @@ object MovementGuide {
         SUPPORT_FEET to "standing (default). The app keeps the body balanced over the feet by itself: bend the hips and the chest goes forward while the hips go back. Feet on the floor stay flat; ankle x > 0 lifts the heels. Do not use \"body\" when standing.",
         SUPPORT_BENCH to "lying on a bench: use \"body\" x -90 (on the back, e.g. bench press) or 90 (face down). The torso rests on the bench top (45 cm). Add the \"bench\" prop to draw it.",
         SUPPORT_SEAT to "sitting on a seat (seat top 50 cm): bend hip x ~90 and knee x ~90. Add the \"bench\" prop to draw the seat.",
-        SUPPORT_FLOOR to "on the floor: the lowest part of the body rests on it (push-up, plank, crunch, kneeling). Tilt the body with \"body\": 90 = face down, -90 = on the back; a push-up is about body x 70-85.",
+        SUPPORT_FLOOR to "on the floor: the lowest part of the body rests on it (push-up, plank, crunch). Tilt the body with \"body\": 90 = face down, -90 = on the back; a push-up is about body x 70-85.",
+        SUPPORT_KNEES to "kneeling: the shins lie on the floor and stay there, the knees on one spot. Bend the knees ~90 (knee x 90-100) and point the toes back (ankle x ~40); bending the hips (hip x) and the back (waist x, chest x) then brings the trunk forward and down, as in a cable crunch. Do not use \"body\".",
         SUPPORT_HANG to "hanging from a bar by the hands: the hands stay on the bar, so bending the elbows lifts the body. Start with the arms overhead (shoulder z ~165). Add the \"bar\" prop.",
     )
 

@@ -34,6 +34,13 @@ object Props {
 
     class Piece(val shape: Int, val color: Int)
 
+    /** how far each hand (left, right) closes: around a bar, a dumbbell or a cable handle */
+    fun grip(m: Movement): FloatArray {
+        val p = m.props
+        val both = listOf("barbell", "barbell_back", "dumbbells", "bar", "cable_low", "cable_high", "crossover_low", "crossover_high").any { it in p }
+        return floatArrayOf(if (both || "dumbbell" in p) 1f else 0f, if (both) 1f else 0f)
+    }
+
     /** The pieces of a movement and their 3×4 rows (unit shape → room) for every frame, frame-major. */
     class Built(val pieces: List<Piece>, val rows: FloatArray)
 

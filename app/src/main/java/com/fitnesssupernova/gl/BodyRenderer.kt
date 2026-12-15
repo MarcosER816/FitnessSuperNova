@@ -206,6 +206,7 @@ class BodyRenderer(private val context: Context) : GLSurfaceView.Renderer {
             else { boneRows.fill(0f); for (b in 0 until Poser.NB) { boneRows[b * 12] = 1f; boneRows[b * 12 + 5] = 1f; boneRows[b * 12 + 10] = 1f }; bulge.fill(0f) }
             GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uB"), Poser.NB * 3, boneRows, 0)
             GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "uMs"), NMS, bulge, 0)
+            GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uGrip"), motion?.grip?.get(0) ?: 0f, motion?.grip?.get(1) ?: 0f)
         }
 
         val keys = if (p.deep) DEEP_KEYS else SURFACE_KEYS

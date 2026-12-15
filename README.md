@@ -87,7 +87,12 @@ While baking, the body is also put in the room:
 - **Body position:** standing movements lean about the ankles to keep the centre of mass over the feet (a hip
   hinge pushes the hips back), feet on the floor stay flat unless the ankle points the toes (calf raise).
   Other supports: lying on a bench, seated, on the floor (tilt the whole body with the "body" key: 90 = face down,
-  -90 = on the back), or hanging from a bar (the hands stay on the bar, so the body rises in a pull-up).
+  -90 = on the back), kneeling (the shins lie on the mat and the knees stay put, as in a cable crunch), or
+  hanging from a bar (the hands stay on the bar, so the body rises in a pull-up).
+- **Hands:** the forearm can turn (elbow "y": 0 = palms forward, 90 = palms in / hammer grip, 180 = palms back /
+  overhand on a bar), and the forearm turns about its own axis, so the palm follows the bar or handle. Hands
+  holding a bar, dumbbell or cable handle close their fingers around it (the curl is done in the vertex shader,
+  stored as a per-hand grip in the baked file); free hands stay open.
 - **Equipment** (`Movement.props`): barbell in the hands or on the back, dumbbells, bench or seat, mat,
   pull-up bar, a low cable (pulley at shin height) or a high cable (pulley overhead) with a handle between the
   hands, and two-pulley crossovers. Hand-held parts and cables follow the grips frame by frame.

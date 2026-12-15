@@ -24,7 +24,7 @@ object Skeleton {
         "neck" to JointType(listOf(Dof('x', "Nod", -45.0f, 60.0f, "1"), Dof('y', "Turn", -75.0f, 75.0f, "1"), Dof('z', "Tilt", -40.0f, 40.0f, "1"))),
         "girdle" to JointType(listOf(Dof('z', "Shrug", -10.0f, 35.0f, "s"), Dof('y', "Forward / back", -25.0f, 25.0f, "-s"))),
         "shoulder" to JointType(listOf(Dof('x', "Raise forward", -60.0f, 180.0f, "-1"), Dof('z', "Raise sideways", -25.0f, 180.0f, "s"), Dof('y', "Rotate", -90.0f, 90.0f, "s"))),
-        "elbow" to JointType(listOf(Dof('x', "Bend", 0.0f, 145.0f, "-1"), Dof('y', "Turn palm", -10.0f, 85.0f, "s"))),
+        "elbow" to JointType(listOf(Dof('x', "Bend", 0.0f, 145.0f, "-1"), Dof('y', "Turn palm (0 forward, 90 in, 180 back)", -10.0f, 180.0f, "s"))),
         "wrist" to JointType(listOf(Dof('x', "Flex", -70.0f, 80.0f, "-1"), Dof('z', "Tilt", -25.0f, 35.0f, "s"))),
         "hip" to JointType(listOf(Dof('x', "Raise forward", -30.0f, 125.0f, "-1"), Dof('z', "Raise sideways", -30.0f, 60.0f, "s"), Dof('y', "Rotate", -45.0f, 45.0f, "s"))),
         "knee" to JointType(listOf(Dof('x', "Bend", 0.0f, 150.0f, "1"))),

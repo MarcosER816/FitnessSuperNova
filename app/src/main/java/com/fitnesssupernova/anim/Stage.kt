@@ -4,6 +4,7 @@ import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.SUPPORT_BENCH
 import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
+import com.fitnesssupernova.data.SUPPORT_KNEES
 import com.fitnesssupernova.data.SUPPORT_SEAT
 import kotlin.math.PI
 
@@ -47,12 +48,19 @@ object Stage {
         }
     }
 
-    /** Where a hand holds things, in rest-pose coordinates of its wrist bone (palm side, mid-hand). */
+    /**
+     * Where a hand holds things, in rest-pose coordinates of its wrist bone: across the base of the fingers, in front of
+     * the palm, where the closed fingers wrap (the same hand geometry as the grip in shaders/body.vert).
+     */
     fun gripRest(s: String): FloatArray {
         val w = Skeleton.bones[b("wrist$s")]
-        val e = w.end!!
-        return floatArrayOf(w.p[0] + (e[0] - w.p[0]) * .5f, w.p[1] + (e[1] - w.p[1]) * .5f, w.p[2] + (e[2] - w.p[2]) * .5f + .03f)
+        val sx = if (s == "L") 1f else -1f
+        val ax = floatArrayOf(.025f * sx, -.14f); val l = kotlin.math.hypot(ax[0], ax[1])
+        return floatArrayOf(w.p[0] + ax[0] / l * HAND_DK, w.p[1] + ax[1] / l * HAND_DK, w.p[2] + HAND_T0 + HAND_RHO)
     }
+    private const val HAND_DK = .10f
+    private const val HAND_T0 = .005f
+    private const val HAND_RHO = .036f
 
     fun grip(ms: Array<DoubleArray>, s: String) = Poser.ap(ms[b("wrist$s")], gripRest(s))
 
@@ -134,6 +142,26 @@ object Stage {
         return out
     }
 
+    private val shinPts = points.filter { it.bone == b("kneeL") || it.bone == b("kneeR") || it.bone == b("ankleL") || it.bone == b("ankleR") }
+    private fun knee(ms: Array<DoubleArray>, s: String) = Poser.ap(ms[b("knee$s")], Skeleton.bones[b("knee$s")].p)
+    private fun shinEnd(ms: Array<DoubleArray>, s: String) = Poser.ap(ms[b("knee$s")], Skeleton.bones[b("knee$s")].end!!)
+
+    /**
+     * Kneeling: turns the whole body about the knees until the shins lie flat on the floor, pointing back.
+     * The legs stay where they are and bending the hips tips the trunk forward and down (a cable crunch),
+     * instead of swinging the thighs up as when standing.
+     */
+    fun kneel(ms: Array<DoubleArray>): Array<DoubleArray> {
+        val kl = knee(ms, "L"); val kr = knee(ms, "R")
+        val c = DoubleArray(3) { (kl[it] + kr[it]) / 2 }
+        val d = DoubleArray(3) { (shinEnd(ms, "L")[it] - kl[it] + shinEnd(ms, "R")[it] - kr[it]) / 2 }
+        // rotation about x that makes the shin horizontal and pointing back (-z)
+        var a = kotlin.math.atan2(d[1], d[2])
+        if (d[1] * kotlin.math.sin(a) + d[2] * kotlin.math.cos(a) > 0) a += PI
+        val rot = Poser.mul(Poser.mul(Poser.mT(c[0], c[1], c[2]), Poser.mR('x', a)), Poser.mT(-c[0], -c[1], -c[2]))
+        return Array(ms.size) { Poser.mul(rot, ms[it]) }
+    }
+
     /** lowest surface point of the given kinds */
     private fun lowest(ms: Array<DoubleArray>, kinds: Int) =
         points.filter { it.kind and kinds != 0 }.minOf { pt(ms, it)[1] - it.r }
@@ -148,6 +176,12 @@ object Stage {
             SUPPORT_FLOOR -> -lowest(ms, TORSO or SEAT or FOOT or LIMB)
             SUPPORT_BENCH -> rig.benchTop - lowest(ms, TORSO)
             SUPPORT_SEAT -> rig.seatTop - lowest(ms, SEAT)
+            SUPPORT_KNEES -> {
+                // the knees stay on one spot of the floor, the shins on it
+                val kl = knee(ms, "L"); val kr = knee(ms, "R")
+                dx = -(kl[0] + kr[0]) / 2; dz = -(kl[2] + kr[2]) / 2
+                -shinPts.minOf { pt(ms, it)[1] - it.r }
+            }
             SUPPORT_HANG -> {
                 val l = grip(ms, "L"); val r = grip(ms, "R")
                 dx = -(l[0] + r[0]) / 2; dz = -(l[2] + r[2]) / 2

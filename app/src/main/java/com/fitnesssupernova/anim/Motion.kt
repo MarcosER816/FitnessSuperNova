@@ -8,6 +8,7 @@ import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.SUPPORT_FEET
 import com.fitnesssupernova.data.SUPPORT_HANG
+import com.fitnesssupernova.data.SUPPORT_KNEES
 import com.fitnesssupernova.engine.Engine
 import java.io.File
 import java.nio.ByteBuffer
@@ -28,6 +29,8 @@ class Baked(
     val frames: Int, val fps: Int, val rows: FloatArray, val bulge: FloatArray,
     val pieces: List<Props.Piece> = emptyList(), val propRows: FloatArray = FloatArray(0),
     val view: FloatArray = floatArrayOf(0f, .92f, 0f, 1f, .6f),
+    /** how far each hand closes around what it holds (left, right; 0 open .. 1 closed) */
+    val grip: FloatArray = floatArrayOf(0f, 0f),
 ) {
     val nb = rows.size / (frames * 12)
     val nm = bulge.size / frames
@@ -48,7 +51,7 @@ class Baked(
     companion object {
         const val FPS = 20
         private const val MAGIC = 0x46534E41 // "FSNA"
-        private const val VERSION = 2
+        private const val VERSION = 3
 
         /** null when missing, unreadable or of an older format (it is then baked again) */
         fun read(f: File): Pair<Int, Baked>? = runCatching {
@@ -56,19 +59,21 @@ class Baked(
             if (bb.int != MAGIC || bb.int != VERSION) return null
             val key = bb.int; val nb = bb.int; val nm = bb.int; val frames = bb.int; val fps = bb.int; val np = bb.int
             val view = FloatArray(5) { bb.float }
+            val grip = FloatArray(2) { bb.float }
             val pieces = List(np) { Props.Piece(bb.int, bb.int) }
             fun floats(n: Int) = FloatArray(n) { bb.float }
             val rows = floats(frames * nb * 12)
             val bulge = floats(frames * nm)
             val props = floats(frames * np * 12)
-            key to Baked(frames, fps, rows, bulge, pieces, props, view)
+            key to Baked(frames, fps, rows, bulge, pieces, props, view, grip)
         }.getOrNull()
 
         fun write(f: File, key: Int, b: Baked) {
-            val n = 8 * 4 + 5 * 4 + b.pieces.size * 8 + (b.rows.size + b.bulge.size + b.propRows.size) * 4
+            val n = 8 * 4 + 5 * 4 + 2 * 4 + b.pieces.size * 8 + (b.rows.size + b.bulge.size + b.propRows.size) * 4
             val bb = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
             bb.putInt(MAGIC).putInt(VERSION).putInt(key).putInt(b.nb).putInt(b.nm).putInt(b.frames).putInt(b.fps).putInt(b.pieces.size)
             b.view.forEach { bb.putFloat(it) }
+            b.grip.forEach { bb.putFloat(it) }
             b.pieces.forEach { bb.putInt(it.shape).putInt(it.color) }
             b.rows.forEach { bb.putFloat(it) }
             b.bulge.forEach { bb.putFloat(it) }
@@ -125,7 +130,11 @@ object Baker {
     /** Poses given joint angles and puts the body in the room the way [frames] does (for one frame). */
     fun stage(m: Movement, def: PoseDef, angles: Array<Angles>, barY: Double, rig: Rig = Rig()): Array<DoubleArray> {
         val ms = Poser.solve(angles)
-        val t = if (m.support == SUPPORT_FEET && def["body"] == null) Stage.flatFeet(Stage.balance(ms), angles) else Stage.tilt(ms, def)
+        val t = when {
+            m.support == SUPPORT_FEET && def["body"] == null -> Stage.flatFeet(Stage.balance(ms), angles)
+            m.support == SUPPORT_KNEES && def["body"] == null -> Stage.kneel(ms)
+            else -> Stage.tilt(ms, def)
+        }
         return Stage.place(t, m.support, barY, rig)
     }
 
@@ -136,8 +145,11 @@ object Baker {
         val defs = List(frames) { poseAt(m, it * dt) }
         val posed = defs.map { Poser.pose(it) }
         val tilted = posed.indices.map {
-            if (m.support == SUPPORT_FEET && defs[it]["body"] == null) Stage.flatFeet(Stage.balance(posed[it].matrices), posed[it].angles)
-            else Stage.tilt(posed[it].matrices, defs[it])
+            when {
+                m.support == SUPPORT_FEET && defs[it]["body"] == null -> Stage.flatFeet(Stage.balance(posed[it].matrices), posed[it].angles)
+                m.support == SUPPORT_KNEES && defs[it]["body"] == null -> Stage.kneel(posed[it].matrices)
+                else -> Stage.tilt(posed[it].matrices, defs[it])
+            }
         }
         // 2. rest it on its support (hanging: one bar height that keeps the feet up all the way)
         val barY = if (m.support == SUPPORT_HANG) Stage.barHeight(tilted, rig.barMin) else rig.barMin
@@ -169,7 +181,7 @@ object Baker {
             }
         }
         val props = Props.build(m, placed, barY, rig)
-        return Baked(frames, Baked.FPS, rows, bulge, props.pieces, props.rows, view(m, placed, props))
+        return Baked(frames, Baked.FPS, rows, bulge, props.pieces, props.rows, view(m, placed, props), Props.grip(m))
     }
 
     /** centre and radius around the whole movement (body and equipment), and the camera yaw */

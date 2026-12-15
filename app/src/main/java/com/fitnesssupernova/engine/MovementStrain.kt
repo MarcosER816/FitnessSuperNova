@@ -224,6 +224,7 @@ object MovementStrain {
         val bi = Skeleton.index
         return when (m.support) {
             com.fitnesssupernova.data.SUPPORT_HANG -> bi.getValue("wristL")
+            com.fitnesssupernova.data.SUPPORT_KNEES -> bi.getValue("kneeL")
             com.fitnesssupernova.data.SUPPORT_BENCH, com.fitnesssupernova.data.SUPPORT_SEAT -> bi.getValue("pelvis")
             com.fitnesssupernova.data.SUPPORT_FLOOR -> if (Stage.grip(ms, "L")[1] < .12) bi.getValue("wristL") else bi.getValue("pelvis")
             else -> {
