@@ -27,7 +27,7 @@ object Transfer {
     fun exerciseToJson(e: Exercise): String = AppJson.encodeToString(JsonElement.serializer(), buildJsonObject {
         put("name", e.name)
         put("description", e.desc)
-        put("type", if (e.type == ExType.CARDIO) "Cardio" else "Weights")
+        put("type", e.type.label)
         put("unilateral", e.unilateral)
         putJsonObject("muscles") { e.strain.forEach { (m, s) -> put(m, s) } }
         e.movement?.let { put("movement", AppJson.encodeToJsonElement(Movement.serializer(), it)) }
@@ -61,7 +61,7 @@ object Transfer {
         }
         return objs.map { o ->
             val name = o.str("name") ?: throw ImportError("Exercise without a \"name\"")
-            val type = if (o.str("type")?.lowercase()?.startsWith("c") == true) ExType.CARDIO else ExType.WEIGHTS
+            val type = ExType.parse(o.str("type"))
             val musclesEl = o["muscles"] ?: o["strain"] ?: throw ImportError("\"$name\" has no \"muscles\"")
             val strain = LinkedHashMap<String, Int>()
             val unknown = mutableListOf<String>()
@@ -112,7 +112,7 @@ object Transfer {
         appendLine("""{"name": "Incline dumbbell press", "description": "Short how-to.", "type": "Weights", "unilateral": false, "muscles": {"pecc": 35, "pecs": 15, "dela": 20, "trilat": 10, "trimed": 10, "trilong": 5, "serr": 5}}""")
         appendLine()
         appendLine("Rules:")
-        appendLine("- \"type\" is \"Weights\" or \"Cardio\".")
+        appendLine("- \"type\" is \"Weights\", \"Cardio\" or \"Warm-up\" (light preparation: mobility, activation, done before the work sets).")
         appendLine("- \"muscles\" maps muscle id -> share of the exercise's strain in percent (0-100). Shares should add up to about 100.")
         appendLine("- Muscles are listed head by head: split a muscle's share over its heads (e.g. quadriceps = rf, vl, vm, vi; triceps = trilong, trilat, trimed).")
         appendLine("- Muscles marked [deep] lie under others; include them when they work (e.g. vi in squats, brach in curls).")
@@ -218,7 +218,7 @@ object Transfer {
         appendLine()
         appendLine("My exercises (with my last performance):")
         d.exercises.forEach { ex ->
-            append("- ${ex.name} [${if (ex.type == ExType.CARDIO) "Cardio" else "Weights"}${if (ex.unilateral) ", unilateral" else ""}]")
+            append("- ${ex.name} [${ex.type.label}${if (ex.unilateral) ", unilateral" else ""}]")
             val muscles = ex.strain.entries.sortedByDescending { it.value }.take(3).joinToString { "${MuscleCatalog.name(it.key)} ${it.value}%" }
             if (muscles.isNotEmpty()) append(" — $muscles")
             val last = Engine.lastEntry(d, ex.id)

@@ -430,7 +430,7 @@ object MuscleCatalog {
             training = "Toe spreading"),
     )
 
-    private val byId = muscles.associateBy { it.id }
+    val byId = muscles.associateBy { it.id }
     private val index = muscles.withIndex().associate { it.value.id to it.index }
     fun get(id: String): Muscle? = byId[id]
     fun name(id: String): String = byId[id]?.name ?: id

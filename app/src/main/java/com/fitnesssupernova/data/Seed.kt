@@ -86,6 +86,35 @@ object Seed {
             mapOf("lat" to 28, "trapm" to 16, "rhomb" to 14, "delp" to 10, "bic" to 10, "brach" to 6, "brad" to 4, "erec" to 7, "termaj" to 5)),
         ex("seed_cable_pullover", "Cable lat pullover", "Straight arms, pull the high-cable bar from overhead down to the thighs.",
             mapOf("lat" to 45, "termaj" to 15, "pecs" to 12, "trilong" to 10, "serr" to 8, "delp" to 5, "rect" to 5)),
+        // warm-ups, added in data version 4: at least one per muscle group, light and body weight
+        ex("seed_wu_arm_circles", "Arm circles", "Arms out to the sides, draw small circles, then bigger ones; switch direction halfway. 15–20 each way.",
+            mapOf("dell" to 35, "dela" to 25, "delp" to 15, "supra" to 10, "trapu" to 10, "infra" to 5), type = ExType.WARMUP),
+        ex("seed_wu_shoulder_rot", "Shoulder rotations", "Elbows up at shoulder height and bent 90°; rotate the forearms up and down slowly. Wakes up the rotator cuff before pressing and pulling.",
+            mapOf("infra" to 30, "termin" to 20, "supra" to 15, "dell" to 15, "delp" to 10, "dela" to 10), type = ExType.WARMUP),
+        ex("seed_wu_arm_swings", "Arm swings (open and hug)", "Swing the arms open wide behind you, then hug across the chest. Loosens the chest and upper back.",
+            mapOf("pecs" to 25, "pecc" to 15, "delp" to 20, "dela" to 15, "rhomb" to 15, "trapm" to 10), type = ExType.WARMUP),
+        ex("seed_wu_cat_cow", "Cat-cow", "On hands and knees: round the back up (cat), then let the belly sink and look up (cow). Slow, with the breath.",
+            mapOf("erec" to 40, "rect" to 20, "trapm" to 10, "rhomb" to 10, "eobl" to 10, "iobl" to 10), type = ExType.WARMUP),
+        ex("seed_wu_twists", "Trunk twists", "Standing, elbows up, turn the trunk from side to side with the hips facing forward.",
+            mapOf("eobl" to 30, "iobl" to 30, "erec" to 20, "rect" to 10, "lat" to 10), type = ExType.WARMUP),
+        ex("seed_wu_dead_bug", "Dead bug", "On the back, knees and arms up; lower the opposite arm and leg, keeping the lower back on the floor. Alternate.",
+            mapOf("rect" to 35, "eobl" to 15, "iobl" to 15, "serr" to 15, "rf" to 10, "dela" to 10), type = ExType.WARMUP),
+        ex("seed_wu_neck", "Neck rolls", "Slowly nod, tilt to each side and look up, rolling the head around. Gentle, no forcing.",
+            mapOf("scm" to 25, "splc" to 25, "trapu" to 20, "levs" to 15, "scal" to 15), type = ExType.WARMUP),
+        ex("seed_wu_wrists", "Wrist rolls", "Elbows bent, roll the wrists in circles both ways. Before curls, presses and anything you grip hard.",
+            mapOf("fcr" to 20, "fcu" to 15, "ecrl" to 15, "ecrb" to 15, "ecu" to 15, "fds" to 10, "brad" to 10), type = ExType.WARMUP),
+        ex("seed_wu_arm_pumps", "Arm pumps", "Quickly bend and straighten the elbows, palms forward, to bring blood to the biceps and triceps.",
+            mapOf("bic" to 40, "brach" to 25, "brad" to 15, "trilong" to 10, "trilat" to 10), type = ExType.WARMUP),
+        ex("seed_wu_leg_swings", "Leg swings", "Hold on to something if you need; swing one leg forward and back, growing the range. Then the other leg.",
+            mapOf("rf" to 20, "bf" to 20, "gmax" to 15, "st" to 10, "sm" to 10, "tfl" to 10, "addl" to 10, "sart" to 5), type = ExType.WARMUP, uni = true),
+        ex("seed_wu_hip_opener", "Hip opener", "Lift the knee up in front, then open it out to the side and put the foot down (open the gate). Then the other leg.",
+            mapOf("gmed" to 25, "gmax" to 20, "tfl" to 15, "addl" to 15, "addm" to 10, "sart" to 10, "pect" to 5), type = ExType.WARMUP, uni = true),
+        ex("seed_wu_air_squat", "Air squat", "Body-weight squat, slow and deep, arms forward. Before any leg day.",
+            mapOf("gmax" to 25, "vl" to 20, "vm" to 15, "rf" to 10, "vi" to 10, "addm" to 10, "erec" to 5, "sol" to 5), type = ExType.WARMUP),
+        ex("seed_wu_bridge", "Glute bridge", "On the back, knees bent; push the hips up squeezing the glutes, hold a moment, lower.",
+            mapOf("gmax" to 45, "bf" to 15, "st" to 10, "sm" to 10, "erec" to 10, "gmed" to 10), type = ExType.WARMUP),
+        ex("seed_wu_calves", "Bodyweight calf raises", "Rise onto the toes and lower slowly, no weight. Warms the calves and ankles.",
+            mapOf("sol" to 35, "gasm" to 35, "gasl" to 25, "pl" to 5), type = ExType.WARMUP),
     )
 
     /** starter exercises added with data version 3 */
@@ -93,14 +122,18 @@ object Seed {
         "seed_chinup", "seed_kickback", "seed_close_dip", "seed_pushup", "seed_diamond_pushup", "seed_leanin_lateral", "seed_db_ohp",
         "seed_cable_deadlift", "seed_wide_pulldown", "seed_neutral_pulldown", "seed_cable_row", "seed_cable_pullover")
 
+    /** starter exercises added with data version 4: the warm-ups */
+    private val addedIn4 = exercises.filter { it.type == ExType.WARMUP }.map { it.id }.toSet()
+
     /**
-     * Data saved before version 3 gets the starter exercises added since, once: those the user has neither
+     * Data saved before a version gets the starter exercises added since, once: those the user has neither
      * (same id) nor made themselves (same name). Deleted ones are not brought back later.
      */
     fun withNewStarters(list: List<Exercise>, fromVersion: Int): List<Exercise> {
-        if (fromVersion >= 3) return list
+        val added = (if (fromVersion < 3) addedIn3 else emptySet()) + (if (fromVersion < 4) addedIn4 else emptySet())
+        if (added.isEmpty()) return list
         val names = list.map { it.name.trim().lowercase() }.toSet(); val ids = list.map { it.id }.toSet()
-        return list + exercises.filter { it.id in addedIn3 && it.id !in ids && it.name.lowercase() !in names }
+        return list + exercises.filter { it.id in added && it.id !in ids && it.name.lowercase() !in names }
     }
 
     private fun lift(id: String, reps: Int, weight: Double, sets: Int = 3) =

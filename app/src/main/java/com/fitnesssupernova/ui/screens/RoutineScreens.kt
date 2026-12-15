@@ -51,6 +51,7 @@ import com.fitnesssupernova.data.SetPlan
 import com.fitnesssupernova.data.Transfer
 import com.fitnesssupernova.data.newId
 import com.fitnesssupernova.engine.Engine
+import com.fitnesssupernova.engine.Warmups
 import com.fitnesssupernova.engine.Planner
 import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.ui.LocalApp
@@ -197,7 +198,7 @@ fun defaultItem(d: com.fitnesssupernova.data.AppData, ex: Exercise): RoutineItem
     else {
         val w = last?.sets?.maxOfOrNull { it.weight } ?: 0.0
         val reps = last?.sets?.firstOrNull()?.reps ?: 10
-        RoutineItem(ex.id, sets = List(3) { SetPlan(reps, w) })
+        if (ex.type == ExType.WARMUP) Warmups.item(ex) else RoutineItem(ex.id, sets = List(3) { SetPlan(reps, w) })
     }
 }
 
@@ -217,11 +218,11 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
     val items = route.items
     fun save() {
         app.repo.upsertRoutine(r.copy(items = items.toList()))
-        val sets = items.sumOf { it2 -> if (d.exercise(it2.exerciseId)?.type == ExType.CARDIO) 0 else it2.sets.size }
+        val sets = items.sumOf { it2 -> if (d.exercise(it2.exerciseId)?.type in setOf(ExType.CARDIO, ExType.WARMUP)) 0 else it2.sets.size }
         app.notify("Saved \"${r.title}\": ${items.size} exercise${if (items.size == 1) "" else "s"}" + if (sets > 0) ", $sets sets" else "")
     }
     Screen(r.title, onBack = { app.nav.pop() }) {
-        Dim("Lifts: 1–5 sets of reps × weight (0 kg = bodyweight). Cardio: minutes and mean intensity (1–10) or km/h.")
+        Dim("Lifts: 1–5 sets of reps × weight (0 kg = bodyweight). Cardio: minutes and mean intensity (1–10) or km/h. Warm-ups go first: easy sets that prepare the muscles.")
         items.forEachIndexed { idx, item ->
             val ex = d.exercise(item.exerciseId) ?: return@forEachIndexed
             CardBox(Modifier.fillMaxWidth().entrance(idx)) {
@@ -278,6 +279,15 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
         }
         SecondaryButton("+ Add exercise", Modifier.fillMaxWidth(), color = p.accent2) {
             app.nav.push(Route.ExercisePicker("Add to ${r.title}") { ex -> items.add(defaultItem(app.repo.value, ex)); app.notify("Added ${ex.name}", NoticeKind.INFO) })
+        }
+        // warm-ups for the muscle groups this routine works, put first
+        val warm = remember(items.toList(), d.exercises) { Warmups.pick(d, items.toList()) }
+        if (warm.isNotEmpty()) SecondaryButton("+ Add warm-ups (${warm.size})", Modifier.fillMaxWidth(), color = p.accent) {
+            val at = items.indexOfFirst { d.exercise(it.exerciseId)?.type != ExType.WARMUP }.let { if (it < 0) items.size else it }
+            items.addAll(at, warm.map { Warmups.item(it) })
+            app.notices.show("Added warm-ups: " + warm.joinToString { it.name }, NoticeKind.INFO, "Undo") {
+                warm.forEach { w -> items.indexOfFirst { it.exerciseId == w.id }.takeIf { it >= 0 }?.let { items.removeAt(it) } }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton("Save", Modifier.weight(1f)) { save(); haptic(true); app.nav.pop() }

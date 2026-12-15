@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -95,7 +96,13 @@ fun ExercisesHome() {
     Screen("Exercises", actions = {
         Chip("Import JSON", onClick = { app.nav.push(Route.ExerciseImport()) })
     }) {
-        val tiles: List<Exercise?> = listOf<Exercise?>(null) + d.exercises.sortedBy { it.name.lowercase() }
+        // filter by type: all, lifts, cardio or warm-ups
+        var only by rememberSaveable { mutableStateOf<ExType?>(null) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("All", selected = only == null) { only = null }
+            ExType.entries.forEach { t -> if (d.exercises.any { it.type == t }) Chip(if (t == ExType.WARMUP) "Warm-ups" else t.label, selected = only == t) { only = if (only == t) null else t } }
+        }
+        val tiles: List<Exercise?> = listOf<Exercise?>(null) + d.exercises.filter { only == null || it.type == only }.sortedBy { it.name.lowercase() }
         Grid(tiles) { i, ex ->
             if (ex == null) {
                 Column(
@@ -112,6 +119,12 @@ fun ExercisesHome() {
     }
 }
 
+fun typeIcon(t: ExType) = when (t) {
+    ExType.CARDIO -> Icons.AutoMirrored.Filled.DirectionsRun
+    ExType.WARMUP -> Icons.Filled.SelfImprovement
+    ExType.WEIGHTS -> Icons.Filled.FitnessCenter
+}
+
 @Composable
 fun ExerciseTile(ex: Exercise, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
@@ -120,13 +133,13 @@ fun ExerciseTile(ex: Exercise, modifier: Modifier = Modifier, onClick: () -> Uni
             .border(1.dp, p.outline, RoundedCornerShape(18.dp)).pressable(onClick = onClick),
     ) {
         LocalImage(ex.image, Modifier.fillMaxWidth().weight(1f).background(p.surfaceHigh)) {
-            Icon(if (ex.type == ExType.CARDIO) Icons.AutoMirrored.Filled.DirectionsRun else Icons.Filled.FitnessCenter, null,
+            Icon(typeIcon(ex.type), null,
                 tint = p.accent.copy(alpha = 0.8f), modifier = Modifier.size(40.dp))
         }
         Column(Modifier.padding(10.dp)) {
             Text(ex.name, color = p.text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val top = ex.strain.maxByOrNull { it.value }?.key?.let { MuscleCatalog.name(it) } ?: "No muscles yet"
-            Dim((if (ex.type == ExType.CARDIO) "Cardio · " else "") + top + if (ex.unilateral) " · 1 side" else "", Modifier)
+            Dim((if (ex.type != ExType.WEIGHTS) "${ex.type.label} · " else "") + top + if (ex.unilateral) " · 1 side" else "", Modifier)
         }
     }
 }
@@ -145,7 +158,7 @@ fun ExerciseDetailScreen(exerciseId: String) {
     Screen(ex.name, onBack = { app.nav.pop() }) {
         if (ex.image != null) LocalImage(ex.image, Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(18.dp)))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip(if (ex.type == ExType.CARDIO) "Cardio" else "Weights", selected = true)
+            Chip(ex.type.label, selected = true)
             if (ex.unilateral) Chip("Unilateral", selected = true, color = p.accent2)
         }
         if (ex.desc.isNotBlank()) Text(ex.desc, color = p.text, style = MaterialTheme.typography.bodyMedium)
@@ -157,7 +170,7 @@ fun ExerciseDetailScreen(exerciseId: String) {
         RangeChips(range) { range = it }
         val from = now - range.days * DAY
         val entries = { ss: List<com.fitnesssupernova.data.Session> -> ss.flatMap { s -> s.entries.filter { it.exerciseId == ex.id } } }
-        if (ex.type == ExType.WEIGHTS) {
+        if (ex.type != ExType.CARDIO) {
             SectionTitle("Max weight per week")
             CardBox(Modifier.fillMaxWidth()) {
                 LineChart(listOf(Series("kg", weekly(d, range, now) { ss -> entries(ss).flatMap { it.sets }.maxOfOrNull { it.weight } }, p.graph1)), xMin = from, xMax = now)
@@ -217,7 +230,7 @@ fun ExerciseInfoScreen(route: Route.ExerciseInfo) {
     var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
     var desc by rememberSaveable { mutableStateOf(existing?.desc ?: "") }
     var image by rememberSaveable { mutableStateOf(existing?.image) }
-    var cardio by rememberSaveable { mutableStateOf(existing?.type == ExType.CARDIO) }
+    var type by rememberSaveable { mutableStateOf(existing?.type ?: ExType.WEIGHTS) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importImage(ctx, uri)?.let { image = it } ?: app.notify("Couldn't read that image", NoticeKind.ERROR)
@@ -228,8 +241,7 @@ fun ExerciseInfoScreen(route: Route.ExerciseInfo) {
         Field("Description", desc, { desc = it }, singleLine = false, minLines = 3)
         SectionTitle("Type")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Weights", selected = !cardio) { cardio = false }
-            Chip("Cardio", selected = cardio) { cardio = true }
+            ExType.entries.forEach { t -> Chip(t.label, selected = type == t) { type = t } }
         }
         SectionTitle("Image (optional)")
         Box(
@@ -244,7 +256,6 @@ fun ExerciseInfoScreen(route: Route.ExerciseInfo) {
         PrimaryButton(if (existing == null) "Next: muscles" else "Save", Modifier.fillMaxWidth()) {
             tried = true
             if (err != null) return@PrimaryButton
-            val type = if (cardio) ExType.CARDIO else ExType.WEIGHTS
             if (existing == null) {
                 val e = Exercise(id = newId(), name = name.trim(), desc = desc.trim(), image = image, type = type)
                 app.repo.upsertExercise(e)
@@ -405,7 +416,7 @@ fun ExercisePickerScreen(route: Route.ExercisePicker) {
         list.forEachIndexed { i, ex ->
             CardBox(Modifier.fillMaxWidth().entrance(i), onClick = { route.onPick(ex); app.nav.pop() }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (ex.type == ExType.CARDIO) Icons.AutoMirrored.Filled.DirectionsRun else Icons.Filled.FitnessCenter, null, tint = p.accent)
+                    Icon(typeIcon(ex.type), null, tint = p.accent)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(ex.name, color = p.text, style = MaterialTheme.typography.titleMedium)

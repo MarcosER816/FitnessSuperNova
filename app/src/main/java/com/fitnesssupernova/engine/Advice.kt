@@ -117,6 +117,12 @@ object Advice {
                 return@mapIndexedNotNull ItemAdvice(idx, item, ex, emptyList(), minutes, intensity, kmh, reason, notes, factor)
             }
 
+            if (ex.type == ExType.WARMUP) {
+                val why = "Warm-up: keep it easy, no progression"
+                return@mapIndexedNotNull ItemAdvice(idx, item, ex, item.sets.mapIndexed { i, s -> SetAdvice(i, s.reps, s.weight, s.reps, s.weight, why) },
+                    item.minutes, item.intensity, item.kmh, why, emptyList(), 1.0)
+            }
+
             val lastSets: List<DoneSet> = last?.second?.sets?.let { sets ->
                 if (ex.unilateral) {
                     // the weaker side decides

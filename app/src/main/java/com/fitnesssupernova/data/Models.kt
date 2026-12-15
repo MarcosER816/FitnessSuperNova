@@ -3,7 +3,20 @@ package com.fitnesssupernova.data
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class ExType { WEIGHTS, CARDIO }
+enum class ExType {
+    WEIGHTS, CARDIO,
+    /** light preparation before the work sets: logged like weights, barely adds to strain and no progression */
+    WARMUP;
+
+    val label: String get() = when (this) { WEIGHTS -> "Weights"; CARDIO -> "Cardio"; WARMUP -> "Warm-up" }
+
+    companion object {
+        /** from an imported "type": "Cardio", "Warm-up" (also "warmup", "warm up"), anything else is Weights */
+        fun parse(s: String?): ExType = s?.lowercase()?.filter { it.isLetter() }.let {
+            when { it == null -> WEIGHTS; it.startsWith("c") -> CARDIO; it.startsWith("warm") -> WARMUP; else -> WEIGHTS }
+        }
+    }
+}
 
 @Serializable
 data class Exercise(
@@ -172,8 +185,8 @@ data class Prefs(
 
 const val PLAN_REST = "REST"
 
-/** 2: starter exercises got the reworked movements (body positions, equipment, tempo); 3: 18 more starter exercises */
-const val DATA_VERSION = 3
+/** 2: starter exercises got the reworked movements (body positions, equipment, tempo); 3: 18 more starter exercises; 4: warm-ups for each muscle group */
+const val DATA_VERSION = 4
 
 @Serializable
 data class AppData(

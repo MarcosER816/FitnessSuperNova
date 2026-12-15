@@ -32,6 +32,14 @@ object Presets {
     /** lying on a bench: feet down on the floor either side */
     private val benchLegs = arrayOf("hip" to j("x" to -12f, "z" to 22f), "knee" to j("x" to 85f))
 
+    /** on the back, knees and arms up (dead bug); [legOut] side's leg stretched out low, [armUp] side's arm overhead */
+    private fun tableTop(legOut: String = "", armUp: String = "") = listOf("L", "R").flatMap { s ->
+        listOf(
+            "hip$s" to j("x" to if (s == legOut) 15f else 90f), "knee$s" to j("x" to if (s == legOut) 10f else 90f),
+            "shoulder$s" to j("x" to if (s == armUp) 170f else 90f),
+        )
+    }.toTypedArray()
+
     val all: Map<String, Movement> = linkedMapOf(
         "Bench press" to mv(2.6f,
             pose(onBack, *benchLegs, "shoulder" to j("x" to 88f, "z" to 12f), "elbow" to j("x" to 4f)),
@@ -273,6 +281,61 @@ object Presets {
             pose("hip" to j("x" to 25f), "knee" to j("x" to 10f), "waist" to j("x" to 15f), "shoulder" to j("x" to 150f), "elbow" to j("x" to 10f, "y" to 178f)),
             pose("hip" to j("x" to 25f), "knee" to j("x" to 10f), "waist" to j("x" to 15f), "shoulder" to j("x" to 5f), "elbow" to j("x" to 10f, "y" to 178f)),
             props = listOf("cable_high"), moves = listOf(1f, 1.6f), holds = listOf(.15f, .4f), yaw = SIDE),
+        // warm-ups: light, rhythmic, body weight
+        "Arm circles" to mv(2f,
+            pose("shoulder" to j("z" to 82f, "x" to 18f), "elbow" to j("x" to 5f)),
+            pose("shoulder" to j("z" to 98f), "elbow" to j("x" to 5f)),
+            pose("shoulder" to j("z" to 82f, "x" to -18f), "elbow" to j("x" to 5f)),
+            pose("shoulder" to j("z" to 66f), "elbow" to j("x" to 5f)), yaw = .3f),
+        "Shoulder rotations" to mv(2.4f,
+            pose("shoulder" to j("z" to 85f, "y" to -55f), "elbow" to j("x" to 90f, "y" to 90f)),
+            pose("shoulder" to j("z" to 85f, "y" to 55f), "elbow" to j("x" to 90f, "y" to 90f)), yaw = .3f),
+        "Arm swings (open and hug)" to mv(2f,
+            pose("shoulder" to j("x" to 90f, "z" to -20f), "elbow" to j("x" to 10f)),
+            pose("shoulder" to j("x" to -10f, "z" to 90f), "elbow" to j("x" to 10f), "chest" to j("x" to -8f)), yaw = .3f),
+        // the pelvis tilts with the spine so hands and knees stay planted: cow tips it forward, cat tucks it under
+        "Cat-cow" to mv(4f,
+            pose("body" to j("x" to 102f), "hip" to j("x" to 102f), "knee" to j("x" to 90f), "ankle" to j("x" to 40f), "shoulder" to j("x" to 75f),
+                "waist" to j("x" to -18f), "chest" to j("x" to -12f), "neck" to j("x" to -30f)),
+            pose("body" to j("x" to 68f), "hip" to j("x" to 68f), "knee" to j("x" to 90f), "ankle" to j("x" to 40f), "shoulder" to j("x" to 112f),
+                "waist" to j("x" to 25f), "chest" to j("x" to 20f), "neck" to j("x" to 35f)),
+            support = SUPPORT_FLOOR, props = listOf("mat"), holds = listOf(.5f, .5f), yaw = SIDE),
+        "Trunk twists" to mv(2.4f,
+            pose("waist" to j("y" to -30f), "chest" to j("y" to -25f), "shoulder" to j("z" to 75f), "elbow" to j("x" to 90f, "y" to 90f), "neck" to j("y" to -15f)),
+            pose("waist" to j("y" to 30f), "chest" to j("y" to 25f), "shoulder" to j("z" to 75f), "elbow" to j("x" to 90f, "y" to 90f), "neck" to j("y" to 15f)),
+            yaw = .3f),
+        "Dead bug" to mv(4f,
+            pose(onBack, *tableTop()),
+            pose(onBack, *tableTop(legOut = "L", armUp = "R")),
+            pose(onBack, *tableTop()),
+            pose(onBack, *tableTop(legOut = "R", armUp = "L")),
+            support = SUPPORT_FLOOR, props = listOf("mat"), yaw = SIDE),
+        "Neck rolls" to mv(4f,
+            pose("neck" to j("x" to 35f)), pose("neck" to j("z" to 30f, "x" to 10f)), pose("neck" to j("x" to -25f)), pose("neck" to j("z" to -30f, "x" to 10f)),
+            yaw = .3f),
+        "Wrist rolls" to mv(2f,
+            pose("elbow" to j("x" to 90f, "y" to 0f), "wrist" to j("x" to 50f)),
+            pose("elbow" to j("x" to 90f, "y" to 0f), "wrist" to j("z" to 30f)),
+            pose("elbow" to j("x" to 90f, "y" to 0f), "wrist" to j("x" to -50f)),
+            pose("elbow" to j("x" to 90f, "y" to 0f), "wrist" to j("z" to -20f)), yaw = .6f),
+        "Arm pumps" to mv(1.4f,
+            pose("elbow" to j("x" to 5f, "y" to 0f), "shoulder" to j("z" to 8f)),
+            pose("elbow" to j("x" to 140f, "y" to 0f), "shoulder" to j("z" to 8f)), yaw = .6f),
+        "Leg swings" to mv(1.8f,
+            pose("hipL" to j("x" to 65f), "kneeL" to j("x" to 5f), "shoulderL" to j("z" to 35f), "shoulderR" to j("x" to -20f, "z" to 35f)),
+            pose("hipL" to j("x" to -28f), "kneeL" to j("x" to 10f), "shoulderR" to j("z" to 35f), "shoulderL" to j("x" to 30f, "z" to 35f)),
+            yaw = SIDE),
+        "Hip opener" to mv(3f,
+            pose(),
+            pose("hipL" to j("x" to 85f), "kneeL" to j("x" to 95f), "shoulder" to j("z" to 30f)),
+            pose("hipL" to j("x" to 45f, "z" to 50f, "y" to 30f), "kneeL" to j("x" to 95f), "shoulder" to j("z" to 30f)),
+            moves = listOf(.8f, .9f, .9f), yaw = .3f),
+        "Glute bridge" to mv(2.6f,
+            pose(onBack, "hip" to j("x" to 55f), "knee" to j("x" to 105f), "shoulder" to j("z" to 15f)),
+            pose(onBack, "hip" to j("x" to 0f), "knee" to j("x" to 80f), "shoulder" to j("z" to 15f)),
+            support = SUPPORT_FLOOR, props = listOf("mat"), moves = listOf(1f, 1.3f), holds = listOf(.2f, .6f), yaw = SIDE),
+        "Calf raise (bodyweight)" to mv(1.8f, pose(), pose("ankle" to j("x" to 40f)),
+            moves = listOf(.7f, 1f), holds = listOf(.1f, .4f), yaw = 1.0f),
         "Hold (still)" to mv(2f, pose()),
     ).mapValuesTo(linkedMapOf()) { (name, m) -> m.copy(preset = name) }
 
@@ -287,6 +350,10 @@ object Presets {
         "seed_diamond_pushup" to "Diamond push-up", "seed_leanin_lateral" to "Lean-in dumbbell lateral raise", "seed_db_ohp" to "Dumbbell overhead press",
         "seed_cable_deadlift" to "Cable deadlift", "seed_wide_pulldown" to "Wide-grip lat pulldown", "seed_neutral_pulldown" to "Neutral-grip lat pulldown",
         "seed_cable_row" to "Seated cable row", "seed_cable_pullover" to "Cable lat pullover",
+        "seed_wu_arm_circles" to "Arm circles", "seed_wu_shoulder_rot" to "Shoulder rotations", "seed_wu_arm_swings" to "Arm swings (open and hug)",
+        "seed_wu_cat_cow" to "Cat-cow", "seed_wu_twists" to "Trunk twists", "seed_wu_dead_bug" to "Dead bug", "seed_wu_neck" to "Neck rolls",
+        "seed_wu_wrists" to "Wrist rolls", "seed_wu_arm_pumps" to "Arm pumps", "seed_wu_leg_swings" to "Leg swings", "seed_wu_hip_opener" to "Hip opener",
+        "seed_wu_air_squat" to "Squat (bodyweight)", "seed_wu_bridge" to "Glute bridge", "seed_wu_calves" to "Calf raise (bodyweight)",
         "seed_calf" to "Calf raise", "seed_crunch" to "Cable crunch", "seed_facepull" to "Face pull", "seed_run" to "Run", "seed_bike" to "Cycling",
     )
 }

@@ -1,6 +1,7 @@
 package com.fitnesssupernova.engine
 
 import com.fitnesssupernova.data.AppData
+import com.fitnesssupernova.data.ExType
 import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.Severity
 
@@ -14,6 +15,7 @@ object RestAdvice {
     fun recommend(d: AppData, ex: Exercise, reps: Int, nextIsCardio: Boolean = false, switchingSides: Boolean = false): RestRec {
         if (switchingSides) return RestRec(60, "Switching sides")
         if (nextIsCardio) return RestRec(60, "Before cardio")
+        if (ex.type == ExType.WARMUP) return RestRec(20, "Warm-up: just enough to set up the next one")
         val compound = Engine.isCompound(ex)
         var (s, why) = if (compound) when {
             reps <= 6 -> 180 to "Compound lift, heavy (≤ 6 reps): 120–180 s"

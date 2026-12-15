@@ -38,7 +38,7 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 
 ## Model in short
 
-- **Strain** of a set = reps × weight × muscle share, or, for exercises with a movement (Settings → Strain from movements, on by default), the work the movement does split between the muscles (see "Strain from movements" below). Bodyweight sets (0 kg) use 60 % of the latest body mass. Cardio = minutes × intensity × 3. Unilateral sides are averaged.
+- **Strain** of a set = reps × weight × muscle share, or, for exercises with a movement (Settings → Strain from movements, on by default), the work the movement does split between the muscles (see "Strain from movements" below). Bodyweight sets (0 kg) use 60 % of the latest body mass. Cardio = minutes × intensity × 3. Warm-ups count 20 % of the same work as a lift. Unilateral sides are averaged.
 - **Ratio** = session strain ÷ the muscle's ideal strain. The first "Yes, I reached failure" sets the ideal to that session's strain. Until then the ideal is only an estimate and the app never reports an overload.
 - **Levels:** Grey (no data), Red (< 60 % of the band, or untrained for more than 14 days), Yellow, Green, Blue (in the 100–120 % band, with a warning near the top), Purple (above the band, resting, or injured).
 - **Overload:** 7 days of rest. The band then starts at 80 % and recovers to 100 % over 21 days.
@@ -151,6 +151,14 @@ Settings → My equipment holds the user's own pieces, each set up its own way (
 | Cable station | high and low pulley heights, pulley ratio (2:1 halves the load) |
 | Cable crossover | pulley heights, distance between the columns, ratio, weight logged per side |
 | Mat | length, width |
+| Weight machine | (leg press, leg extension, leg curl, lever handles) weight step only |
+| Kettlebell / single weight | weight step only |
+
+**Weight steps.** The ▲▼ weight steppers and the load advice move by the step of the first weight-holding equipment
+the exercise's movement uses (`Gear.weightStep`): the piece's own step if it has one, else the step set for that
+kind in Settings → Weight steps, else the usual one: barbell 2.5 kg, dumbbells 2, cables and machines 5,
+kettlebell 4. Exercises with no such equipment (body weight, no movement) use the general step. Steps land on
+multiples of the step (12.5 kg with steps of 2 goes to 14).
 
 In the movement editor each equipment prop can use "Generic" or one of the user's pieces (`Movement.gear`, prop →
 equipment id). `Gear.rig` turns that choice into a `Rig`: the geometry used while baking (bench and seat height,
@@ -158,6 +166,17 @@ bar and pulley positions, sizes) and the conversion from the logged weight to th
 strain models use. Baked files and strain profiles are keyed by the rig, so changing a setting re-bakes only the
 movements that use it. Deleting a piece sends its movements back to generic equipment; ready-made movements keep
 their chosen equipment when they are refreshed.
+
+## Warm-ups
+
+A third exercise type next to Weights and Cardio. Warm-ups are logged like lifts (reps, usually body weight) but
+prepare rather than train: their strain counts 20 % (`Engine.WARMUP_SHARE`), they are not effective sets, the advice
+keeps their plan, and rest after them is short. Each muscle group has starter warm-ups with their own animation:
+arm circles and shoulder rotations (shoulders), arm swings (chest), cat-cow (back), trunk twists and dead bug (core),
+neck rolls (neck), wrist rolls and arm pumps (arms), leg swings, hip opener, air squat, glute bridge and bodyweight
+calf raises (legs). Data from before version 4 gets them once. In the routine editor, "+ Add warm-ups" puts up to two
+per muscle group the routine works at its start, those covering the worked muscles best (`engine/Warmups.kt`).
+The Exercises tab can be filtered by type.
 
 ## Feedback
 
