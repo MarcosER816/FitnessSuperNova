@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fitnesssupernova.data.Gear
 import com.fitnesssupernova.data.ExType
 import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.MuscleCatalog
@@ -57,7 +58,7 @@ fun StrainFromMovementCard(ex: Exercise) {
     val prof by produceState<MovementStrain.Profile?>(null, m, rig) { value = withContext(Dispatchers.Default) { MovementStrain.profile(m, rig) } }
     val last = remember(d.sessions, ex.id) { Engine.lastEntry(d, ex.id)?.second?.sets?.maxOfOrNull { it.weight } ?: 0.0 }
     var weight by remember(ex.id, last) { mutableDoubleStateOf(last) }
-    val step = d.prefs.weightStep
+    val step = d.weightStep(ex)
 
     SectionTitle("Strain from the movement")
     CardBox(Modifier.fillMaxWidth()) {
@@ -65,8 +66,8 @@ fun StrainFromMovementCard(ex: Exercise) {
         if (pr == null) { Dim("Working it out…"); return@CardBox }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (weight <= 0) "Body weight only" else "${fmt1(weight)} kg", color = p.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Chip("−") { weight = (weight - step).coerceAtLeast(0.0) }
-            Chip("+") { weight += step }
+            Chip("−") { weight = Gear.stepDown(weight, step) }
+            Chip("+") { weight = Gear.stepUp(weight, step) }
         }
         val load = rig.load(weight)
         if (load != weight) Dim("With your equipment, ${fmt1(weight)} kg logged moves ${fmt1(load)} kg.")

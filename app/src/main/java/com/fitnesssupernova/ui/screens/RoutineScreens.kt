@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fitnesssupernova.data.Gear
 import com.fitnesssupernova.data.ExType
 import com.fitnesssupernova.data.Exercise
 import com.fitnesssupernova.data.Routine
@@ -214,7 +215,6 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
         0
     }
     val items = route.items
-    val step = d.prefs.weightStep
     fun save() {
         app.repo.upsertRoutine(r.copy(items = items.toList()))
         val sets = items.sumOf { it2 -> if (d.exercise(it2.exerciseId)?.type == ExType.CARDIO) 0 else it2.sets.size }
@@ -255,14 +255,15 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
                         }
                     }
                 } else {
+                    val step = d.weightStep(ex)
                     item.sets.forEachIndexed { si, s ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Set ${si + 1}", color = p.textDim, modifier = Modifier.width(44.dp), style = MaterialTheme.typography.bodySmall)
                             MiniStepper("${s.reps}", { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(reps = (x.reps + 1).coerceAtMost(100)) else x }) },
                                 { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(reps = (x.reps - 1).coerceAtLeast(1)) else x }) }, suffix = " r")
                             MiniStepper(if (s.weight <= 0) "BW" else fmt1(s.weight),
-                                { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(weight = x.weight + step) else x }) },
-                                { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(weight = (x.weight - step).coerceAtLeast(0.0)) else x }) },
+                                { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(weight = Gear.stepUp(x.weight, step)) else x }) },
+                                { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(weight = Gear.stepDown(x.weight, step)) else x }) },
                                 Modifier.weight(1f))
                             if (item.sets.size > 1) IconBtn(Icons.Filled.Close, "Remove set", true) {
                                 items[idx] = item.copy(sets = item.sets.filterIndexed { k, _ -> k != si })

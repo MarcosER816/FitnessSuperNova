@@ -160,7 +160,10 @@ data class AppColors(
 @Serializable
 data class Prefs(
     val dominantRight: Boolean = true,
+    /** weight step of exercises without weight-holding equipment (body weight, no movement) */
     val weightStep: Double = 2.5,
+    /** equipment kind → its weight step when the exercise uses no piece of the user's own with a step ([Gear.weightStep]) */
+    val gearSteps: Map<String, Double> = emptyMap(),
     val restTimer: Boolean = true,
     /** work out muscle strain from the exercise's movement and the weight (engine/MovementStrain.kt) */
     val movementStrain: Boolean = true,
@@ -191,5 +194,7 @@ data class AppData(
     fun routine(id: String) = routines.firstOrNull { it.id == id }
     fun injury(muscleId: String) = injuries[muscleId] ?: Severity.OK
     fun rig(ex: Exercise?) = Gear.rig(ex?.movement, equipment)
+    /** how much this exercise's weight goes up or down (its equipment's step) */
+    fun weightStep(ex: Exercise?) = Gear.weightStep(ex?.movement, equipment, prefs)
     val bodyMass: Double get() = stats.maxByOrNull { it.date }?.weight ?: 75.0
 }

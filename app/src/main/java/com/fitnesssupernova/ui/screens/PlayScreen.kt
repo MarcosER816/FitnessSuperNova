@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fitnesssupernova.data.Gear
 import com.fitnesssupernova.engine.fmt1
 import com.fitnesssupernova.engine.fmtW
 import com.fitnesssupernova.ui.AppState
@@ -160,7 +161,7 @@ fun PlayScreen() {
 private fun LiftRunner(w: Workout, phase: Phase.Lift) {
     val p = LocalPalette.current
     val haptic = rememberHaptic()
-    val step = LocalApp.current.repo.value.prefs.weightStep
+    val step = LocalApp.current.repo.value.weightStep(w.exercise())
     val plan = w.item.sets.getOrNull(phase.set) ?: w.item.sets.lastOrNull()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Set ${phase.set + 1}/${w.totalSets()}", color = p.text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -173,8 +174,8 @@ private fun LiftRunner(w: Workout, phase: Phase.Lift) {
     if (last != null) Dim("Last time: ${last.reps} × ${fmtW(last.weight)}", color = p.accent2)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Stepper("Reps", "${w.reps}", { w.reps = (w.reps + 1).coerceAtMost(200) }, { w.reps = (w.reps - 1).coerceAtLeast(0) }, Modifier.weight(1f), big = true)
-        Stepper("Weight (kg)", if (w.weight <= 0) "BW" else fmt1(w.weight), { w.weight += step },
-            { w.weight = (w.weight - step).coerceAtLeast(0.0) }, Modifier.weight(1f), big = true)
+        Stepper("Weight (kg) · ±${fmt1(step)}", if (w.weight <= 0) "BW" else fmt1(w.weight), { w.weight = Gear.stepUp(w.weight, step) },
+            { w.weight = Gear.stepDown(w.weight, step) }, Modifier.weight(1f), big = true)
     }
     PrimaryButton("Set done", Modifier.fillMaxWidth()) { haptic(true); w.setDone() }
 }

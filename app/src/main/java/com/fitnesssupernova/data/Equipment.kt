@@ -56,18 +56,27 @@ object Gear {
         val short: String = label.lowercase(), val off: String = "",
     )
 
-    class Kind(val id: String, val label: String, val props: List<String>, val settings: List<Setting>, val help: String)
+    /**
+     * [step]: how much the logged weight goes up or down with this kind (plates, dumbbell pairs, a stack's plates);
+     * null when it holds no weight (bench, bar, mat) and the exercise keeps the general step.
+     */
+    class Kind(val id: String, val label: String, val props: List<String>, val settings: List<Setting>, val help: String, val step: Double? = null)
+
+    /** key of a piece's own weight step in [Equipment.settings] */
+    const val STEP = "step"
+    /** the steps offered when choosing one */
+    val stepChoices = listOf(.5, 1.0, 1.25, 2.0, 2.5, 4.0, 5.0, 10.0)
 
     val kinds: List<Kind> = listOf(
-        Kind("barbell", "Barbell", listOf("barbell", "barbell_back"), listOf(
+        Kind("barbell", "Barbell", listOf("barbell", "barbell_back", "barbell_hips"), listOf(
             Setting("barKg", "Bar weight", "kg", 20.0, 0.0, 40.0, .5),
             Setting("barIncluded", "The weight I log includes the bar", "", 1.0, toggle = true, short = "bar in the logged weight", off = "bar added to the logged weight"),
             Setting("length", "Bar length", "m", 2.2, 1.2, 2.4, .05),
             Setting("plate", "Biggest plate diameter", "m", .45, .2, .45, .01, short = "plates"),
-        ), "Olympic bar: 20 kg, 2.2 m. If you log only the plates, the bar's weight is added to the load."),
+        ), "Olympic bar: 20 kg, 2.2 m. If you log only the plates, the bar's weight is added to the load.", step = 2.5),
         Kind("dumbbells", "Dumbbells", listOf("dumbbells", "dumbbell"), listOf(
             Setting("perHand", "The weight I log is per dumbbell", "", 1.0, toggle = true, short = "logged per dumbbell", off = "logged for both"),
-        ), "With two dumbbells, logging 20 kg per dumbbell means the body moves 40 kg."),
+        ), "With two dumbbells, logging 20 kg per dumbbell means the body moves 40 kg.", step = 2.0),
         Kind("bench", "Bench / seat", listOf("bench"), listOf(
             Setting("height", "Pad height", "m", .45, .3, .8, .01),
         ), "Lying movements rest the back on the pad; seated ones the hips."),
@@ -80,14 +89,18 @@ object Gear {
             Setting("mid", "Middle pulley height", "m", 1.25, .8, 1.7, .05, short = "middle pulley"),
             Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01, short = "low pulley"),
             Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0, short = "ratio"),
-        ), "A 2:1 pulley makes the stack feel half as heavy: logging 40 kg loads the body with 20 kg."),
+        ), "A 2:1 pulley makes the stack feel half as heavy: logging 40 kg loads the body with 20 kg.", step = 5.0),
         Kind("crossover", "Cable crossover", listOf("crossover_low", "crossover_high"), listOf(
             Setting("high", "High pulley height", "m", 2.15, 1.6, 2.6, .05, short = "high pulley"),
             Setting("low", "Low pulley height", "m", .32, .05, 1.0, .01, short = "low pulley"),
             Setting("width", "Distance between the columns", "m", 2.0, 1.2, 3.6, .05, short = "columns"),
             Setting("ratio", "Pulley ratio (2 = 2:1)", ":1", 1.0, 1.0, 4.0, 1.0, short = "ratio"),
             Setting("perSide", "The weight I log is per side", "", 1.0, toggle = true, short = "logged per side", off = "logged for both sides"),
-        ), "Two columns, a handle in each hand. Logging per side means both stacks count."),
+        ), "Two columns, a handle in each hand. Logging per side means both stacks count.", step = 5.0),
+        Kind("machine", "Weight machine", listOf("leg_press", "leg_extension", "leg_curl", "machine_handles"), emptyList(),
+            "Leg press, leg extension, leg curl and lever machines: set how much each step of the stack or the plates adds.", step = 5.0),
+        Kind("kettlebell", "Kettlebell / single weight", listOf("kettlebell"), emptyList(),
+            "One weight held in both hands (goblet squat, swings).", step = 4.0),
         Kind("mat", "Mat", listOf("mat"), listOf(
             Setting("length", "Length", "m", 1.85, 1.0, 2.2, .05),
             Setting("width", "Width", "m", .62, .4, 1.2, .02),
@@ -95,6 +108,38 @@ object Gear {
     )
 
     fun kind(id: String) = kinds.firstOrNull { it.id == id }
+
+    /**
+     * How much an exercise's weight goes up or down: the step of the first weight-holding equipment its movement uses
+     * (the user's own piece if it has one, else the step set for that kind in Settings, else the kind's usual one);
+     * exercises with none (body weight, no movement) use the general [Prefs.weightStep].
+     */
+    fun weightStep(m: Movement?, equipment: List<Equipment>, prefs: Prefs): Double {
+        for (prop in m?.props.orEmpty()) {
+            val kind = kindFor(prop) ?: continue
+            val usual = kind.step ?: continue
+            val piece = m!!.gear[prop]?.let { id -> equipment.firstOrNull { it.id == id && it.kind == kind.id } }
+            return (piece?.settings?.get(STEP) ?: prefs.gearSteps[kind.id] ?: usual).takeIf { it > 0 } ?: usual
+        }
+        return prefs.weightStep
+    }
+
+    /** [w] one [step] up, landing on a multiple of the step (12.5 with steps of 2 → 14) */
+    fun stepUp(w: Double, step: Double): Double {
+        if (step <= 0) return w
+        val q = kotlin.math.floor(w / step + 1e-6) + 1
+        return Math.round(q * step * 1000) / 1000.0
+    }
+
+    /** [w] one [step] down, landing on a multiple of the step, never below 0 */
+    fun stepDown(w: Double, step: Double): Double {
+        if (step <= 0) return w
+        val q = kotlin.math.ceil(w / step - 1e-6) - 1
+        return (Math.round(q * step * 1000) / 1000.0).coerceAtLeast(0.0)
+    }
+
+    /** the equipment kind that sets an exercise's weight step (null: the general one) */
+    fun stepKind(m: Movement?): Kind? = m?.props?.firstNotNullOfOrNull { prop -> kindFor(prop)?.takeIf { it.step != null } }
 
     /** the kind of equipment a movement prop is drawn as (null: none can be set up) */
     fun kindFor(prop: String) = kinds.firstOrNull { prop in it.props }
@@ -137,10 +182,10 @@ object Gear {
     /** short description of a piece's settings, e.g. "20 kg bar, not logged · 2.2 m" */
     fun summary(e: Equipment): String {
         val k = kind(e.kind) ?: return e.kind
-        return k.settings.joinToString(" · ") { s ->
+        return (k.settings.map { s ->
             if (s.toggle) (if (e.on(s.key)) s.short else s.off)
             else "${s.short} ${fmt(e[s.key])}${if (s.unit == ":1") ":1" else " " + s.unit}"
-        }
+        } + listOfNotNull(e.settings[STEP]?.let { "steps of ${fmt(it)} kg" })).joinToString(" · ").ifEmpty { "standard" }
     }
 
     fun fmt(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else "%.2f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')

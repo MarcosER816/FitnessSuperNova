@@ -83,4 +83,24 @@ class EquipmentTest {
         assertEquals(m, Seed.withMovements(listOf(old))[0].movement)
         assertEquals(m, Seed.withMovements(d.exercises)[0].movement)
     }
+
+    @Test fun weightStepsFollowTheEquipment() {
+        val prefs = com.fitnesssupernova.data.Prefs(weightStep = 1.0)
+        assertEquals(2.5, Gear.weightStep(preset("Bench press"), emptyList(), prefs), 1e-9)
+        assertEquals(2.0, Gear.weightStep(preset("Incline dumbbell Y raise"), emptyList(), prefs), 1e-9) // bench holds no weight
+        assertEquals(5.0, Gear.weightStep(preset("Preacher curl"), emptyList(), prefs), 1e-9)
+        assertEquals(5.0, Gear.weightStep(preset("Leg press"), emptyList(), prefs), 1e-9)
+        assertEquals(1.0, Gear.weightStep(preset("Pull-up"), emptyList(), prefs), 1e-9) // body weight: the general step
+        assertEquals(1.0, Gear.weightStep(null, emptyList(), prefs), 1e-9)
+        // the kind's step from Settings, then the user's own piece
+        val p2 = prefs.copy(gearSteps = mapOf("cable" to 2.5))
+        assertEquals(2.5, Gear.weightStep(preset("Preacher curl"), emptyList(), p2), 1e-9)
+        val own = listOf(Equipment("c", "Home cable", "cable", mapOf(Gear.STEP to 1.25)))
+        assertEquals(1.25, Gear.weightStep(preset("Preacher curl").copy(gear = mapOf("cable_low" to "c")), own, p2), 1e-9)
+        // steps land on multiples of the step
+        assertEquals(14.0, Gear.stepUp(12.5, 2.0), 1e-9)
+        assertEquals(12.0, Gear.stepDown(12.5, 2.0), 1e-9)
+        assertEquals(25.0, Gear.stepUp(20.0, 5.0), 1e-9)
+        assertEquals(0.0, Gear.stepDown(1.0, 2.5), 1e-9)
+    }
 }

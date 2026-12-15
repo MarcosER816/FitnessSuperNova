@@ -119,6 +119,18 @@ fun EquipmentEditScreen(route: Route.EquipmentEdit) {
                     )
                 }
             }
+            if (kind.step != null) Column {
+                val usual = d.prefs.gearSteps[kind.id] ?: kind.step
+                val own = e.settings[Gear.STEP]
+                Text("Weight step", color = p.text)
+                Dim("How much the weight goes up or down with this piece (its smallest plates, the next dumbbell pair, one plate of the stack).")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("Usual (${Gear.fmt(usual)} kg)", selected = own == null) { route.draft = e.copy(settings = e.settings - Gear.STEP) }
+                    Gear.stepChoices.forEach { s ->
+                        Chip("${Gear.fmt(s)} kg", selected = own == s, color = p.accent2) { route.draft = e.copy(settings = e.settings + (Gear.STEP to s)) }
+                    }
+                }
+            }
             Gear.example(e)?.let { Text(it, color = p.accent2, fontWeight = FontWeight.Bold) }
             if (e.settings.isNotEmpty()) Chip("Reset to standard") { route.draft = e.copy(settings = emptyMap()) }
         }
