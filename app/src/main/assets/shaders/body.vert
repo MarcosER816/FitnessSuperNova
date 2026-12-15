@@ -7,7 +7,7 @@ uniform float uDesat;    // 0..1: grey out non-muscle tissue (deep layer)
 attribute vec3 aPos;
 attribute vec3 aNor;
 attribute vec4 aCol;     // base tissue colour (sRGB), a = ambient occlusion
-attribute vec2 aMus;     // x = muscle index (255 = none), y = how much muscle 0..255
+attribute vec4 aMus;     // x = muscle index (255 = none), y = how much muscle 0..255, z = distance to the nearest muscle border (0.2 mm)
 #ifdef SKIN
 uniform vec4 uB[NB * 3]; // per bone: the 3 rows of its 3x4 matrix (rest pose -> posed)
 uniform vec4 uMs[NMS];   // bulge per muscle: [0, NK) left side (x >= 0), [NK, 2 NK) right side
@@ -41,6 +41,7 @@ varying vec3 vN;
 varying vec3 vW;
 varying vec3 vC;
 varying float vAo;
+varying float vEdge;    // mm to the nearest border between muscles (tools/muscle_borders.py)
 void main() {
     vec3 tissue = aCol.rgb * uTissue;
     tissue = mix(tissue, vec3(dot(tissue, vec3(0.3, 0.55, 0.15))), uDesat);
@@ -107,6 +108,7 @@ void main() {
 #endif
     vC = c;
     vAo = aCol.a;
+    vEdge = aMus.z * 0.2;
     vN = n;
     vW = p;
     gl_Position = uVP * vec4(p, 1.0);

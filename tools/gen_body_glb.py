@@ -2,13 +2,14 @@
 """Bakes the anatomy from tools/muscle_reference.html into the app.
 
   node tools/export_reference.js /abs/export-dir      # runs the page headless, dumps its sculpted surface
-  python3 tools/gen_body_glb.py /abs/export-dir       # needs numpy, scipy, pyfqmr
+  python3 tools/gen_body_glb.py /abs/export-dir       # needs numpy, scipy, pyfqmr (then runs muscle_borders.py)
 
 Writes
   app/src/main/assets/body.glb   one continuous body surface, split into <65k-vertex chunks.
       Per vertex, for the superficial surface and for the "deep layer" (muscles above layer 1
       hidden, so deep muscles show): POSITION/NORMAL, COLOR_0 (rgb base, a = ambient occlusion)
-      and _MUSC (x = catalogue index or 255, y = how much the vertex is muscle 0..255).
+      and _MUSC (x = catalogue index or 255, y = how much the vertex is muscle 0..255, z = distance to the
+      nearest muscle border, see tools/muscle_borders.py, which runs at the end).
       Deep-layer attributes are _POSITION_DEEP, _NORMAL_DEEP, _COLOR_DEEP, _MUSC_DEEP.
       Skinning (shared by both variants): JOINTS_0 / WEIGHTS_0, four bones per vertex.
       Muscle bulge: _BULGE (xyz = rest-pose push direction × amount / BULGE_SCALE) and _BULGE_N
@@ -22,7 +23,6 @@ Writes
 import json, math, os, re, struct, sys
 import numpy as np
 from scipy.spatial import cKDTree
-import pyfqmr
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), ".."))
 TARGET_TRIS = 170_000
@@ -114,6 +114,7 @@ def fit_ellipsoid(pts):
 
 
 def decimate(P, I):
+    import pyfqmr
     s = pyfqmr.Simplify()
     s.setMesh(P.astype(np.float64), I.astype(np.int32))
     s.simplify_mesh(target_count=TARGET_TRIS, aggressiveness=5, preserve_border=True, verbose=False)
@@ -386,6 +387,9 @@ def main():
                        "JOINTS_0": J[order], "WEIGHTS_0": W[order], "_BULGE": sB[order], "_BULGE_N": sBn[order],
                        "_BULGE_DEEP": dB[order], "_BULGE_N_DEEP": dBn[order]}, local))
     size = write_glb(os.path.join(ROOT, "app/src/main/assets/body.glb"), parts)
+    # smooth borders between the painted muscles, cut into the mesh, plus the border distance for the outline
+    import muscle_borders
+    muscle_borders.main(os.path.join(ROOT, "app/src/main/assets/body.glb"))
     write_catalog(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/data/MuscleCatalog.kt"), muscles)
     write_skeleton(os.path.join(ROOT, "app/src/main/java/com/fitnesssupernova/anim/Skeleton.kt"),
                    json.load(open(os.path.join(d, "skeleton.json"))), cat)

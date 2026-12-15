@@ -8,6 +8,7 @@ varying vec3 vN;
 varying vec3 vW;
 varying vec3 vC;
 varying float vAo;
+varying float vEdge;
 void main() {
     vec4 hp = vec4(aPos, 1.0);
     vec3 p = vec3(dot(uR[0], hp), dot(uR[1], hp), dot(uR[2], hp));
@@ -19,5 +20,6 @@ void main() {
     vW = p;
     vC = uColor;
     vAo = 1.0;
+    vEdge = 100.0;
     gl_Position = uVP * vec4(p, 1.0);
 }

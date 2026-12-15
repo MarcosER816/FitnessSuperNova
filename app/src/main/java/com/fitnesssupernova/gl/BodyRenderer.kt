@@ -431,13 +431,15 @@ class PickMesh private constructor(
     private val pos: List<FloatArray>,
     private val mus: List<ByteArray>,
     private val idx: List<ShortArray>,
+    /** bytes per vertex in [mus] (_MUSC is x index, y amount, z border distance, w unused) */
+    private val stride: List<Int>,
 ) {
     /** Muscle index of the nearest triangle the ray hits, or null. */
     fun raycast(o: FloatArray, d: FloatArray): Int? {
         var bestT = Float.MAX_VALUE
         var best = -1
         for (c in pos.indices) {
-            val p = pos[c]; val ix = idx[c]; val mu = mus[c]
+            val p = pos[c]; val ix = idx[c]; val mu = mus[c]; val st = stride[c]
             var i = 0
             while (i < ix.size) {
                 val a = ix[i].toInt() and 0xFFFF
@@ -449,8 +451,8 @@ class PickMesh private constructor(
                     // the triangle's muscle: the first vertex that is clearly muscle
                     best = 255
                     for (v in intArrayOf(a, b, v3)) {
-                        val id = mu[v * 2].toInt() and 0xFF
-                        val amount = mu[v * 2 + 1].toInt() and 0xFF
+                        val id = mu[v * st].toInt() and 0xFF
+                        val amount = mu[v * st + 1].toInt() and 0xFF
                         if (id != 255 && amount > 40) { best = id; break }
                     }
                 }
@@ -490,7 +492,7 @@ class PickMesh private constructor(
                 val meshes = Glb.load(context)
                 val pk = if (deepLayer) "_POSITION_DEEP" else "POSITION"
                 val mk = if (deepLayer) "_MUSC_DEEP" else "_MUSC"
-                PickMesh(meshes.map { it.floats(pk) }, meshes.map { it.bytes(mk) }, meshes.map { it.indices })
+                PickMesh(meshes.map { it.floats(pk) }, meshes.map { it.bytes(mk) }, meshes.map { it.indices }, meshes.map { it.attrs.getValue(mk).size })
                     .also { if (deepLayer) deep = it else surface = it }
             }
         }
