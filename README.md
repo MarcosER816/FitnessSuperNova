@@ -93,7 +93,7 @@ While baking, the body is also put in the room:
   on two parallel bars), or the upper back on a bench with the feet on the floor (hip thrust: the body is turned
   so the shoulder blades rest on the bench).
 - **Bench angle:** on a bench the "body" tilt sets the pad: -90 flat, about -45 incline, 0 upright with a back
-  rest, -105 decline. Away from flat the hips sit on the seat and a back pad follows the trunk. Standing with a
+  rest, -105 decline, +45 chest-supported face down (standing on the feet). Away from flat the hips sit on the seat and a back pad follows the trunk. Standing with a
   foot up behind (Bulgarian split squat), the bench goes under that foot.
 - **Hands:** the forearm can turn (elbow "y": 0 = palms forward, 90 = palms in / hammer grip, 180 = palms back /
   overhand on a bar), and the forearm turns about its own axis, so the palm follows the bar or handle. Hands
@@ -103,7 +103,8 @@ While baking, the body is also put in the room:
   pull-up bar, a low cable (pulley at shin height) or a high cable (pulley overhead) with a handle between the
   hands, a middle cable (chest height), two-pulley crossovers, a one-hand cable, a kettlebell (or one dumbbell in
   both hands), a barbell on the hips, dip bars, and machines: leg press, leg extension, leg curl and machine
-  handles (chest press, pec deck, machine shoulder press), and a stationary bike (saddle raised until the feet clear
+  handles (chest press, pec deck, machine shoulder press), an arm rest (preacher pad) mounted on the low cable column, a roman chair (forearm pads, handles and a back pad),
+  and a stationary bike (saddle raised until the feet clear
   the floor, cranks following the feet, handlebar at the hands). Hand-held parts, pads and cables follow the body frame by frame.
 - **Where the weight pulls:** free weights resist upward, cables toward their pulley, machines along the way their
   pad, platform or handles move from pose 1 to pose 2; the one-hand cable's pulley is put where the cable points at

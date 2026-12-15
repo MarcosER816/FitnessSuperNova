@@ -174,6 +174,9 @@ object Stage {
         return Math.toDegrees(kotlin.math.atan2(c[1] - a[1], kotlin.math.hypot(c[0] - a[0], c[2] - a[2])))
     }
 
+    /** the front of the trunk faces the floor (chest-supported on an incline bench) */
+    fun facingDown(ms: Array<DoubleArray>) = ms[b("pelvis")][9] < -.3
+
     /** the back of the upper trunk (shoulder blades), its lowest surface height */
     private fun upperBackBottom(ms: Array<DoubleArray>) = minOf(pt(ms, points[2])[1] - points[2].r, pt(ms, points[3])[1] - points[3].r)
 
@@ -298,7 +301,11 @@ object Stage {
         val dy = when (support) {
             SUPPORT_FLOOR -> -minOf(lowest(ms, TORSO or SEAT or FOOT or LIMB), contacts.takeLast(2).minOf { pt(ms, it)[1] - it.r })
             // flat: the back on the pad; inclined, upright or declined: the hips on the seat, the back against its pad
-            SUPPORT_BENCH -> if (kotlin.math.abs(trunkIncline(ms)) < FLAT_BENCH) rig.benchTop - lowest(ms, TORSO) else rig.benchTop - lowest(ms, SEAT)
+            SUPPORT_BENCH -> when {
+                kotlin.math.abs(trunkIncline(ms)) < FLAT_BENCH -> rig.benchTop - lowest(ms, TORSO)
+                facingDown(ms) -> -lowest(ms, FOOT) // chest on an incline pad, standing on the feet
+                else -> rig.benchTop - lowest(ms, SEAT)
+            }
             SUPPORT_UPPER_BACK -> {
                 val al = pt(ms, ankleL); val ar = pt(ms, ankleR)
                 dx = -(al[0] + ar[0]) / 2; dz = -(al[2] + ar[2]) / 2

@@ -27,9 +27,10 @@ object Props {
         "cable_mid" to "Middle cable (chest)", "cable_one" to "One-hand cable (left)", "kettlebell" to "Kettlebell / one weight in both hands",
         "barbell_hips" to "Barbell on the hips", "dip_bars" to "Dip bars", "leg_press" to "Leg press", "leg_extension" to "Leg extension machine",
         "leg_curl" to "Leg curl machine", "machine_handles" to "Machine handles", "bike" to "Bike",
+        "arm_rest" to "Arm rest (preacher pad)", "roman_chair" to "Roman chair (arm pads)",
     )
     private val bothHands = listOf("barbell", "barbell_back", "barbell_hips", "dumbbells", "bar", "cable_low", "cable_high", "cable_mid",
-        "crossover_low", "crossover_high", "kettlebell", "dip_bars", "machine_handles", "bike")
+        "crossover_low", "crossover_high", "kettlebell", "dip_bars", "machine_handles", "bike", "roman_chair")
     /** props that carry the logged weight */
     val loadProps = setOf("barbell", "barbell_back", "barbell_hips", "dumbbells", "dumbbell", "kettlebell", "cable_low", "cable_high", "cable_mid",
         "crossover_low", "crossover_high", "cable_one", "leg_press", "leg_extension", "leg_curl", "machine_handles")
@@ -158,6 +159,14 @@ object Props {
             }
             "leg_press" -> legPress(out, m, frames, i2)
             "bike" -> bike(out, frames, gl, gr)
+            "arm_rest" -> {
+                val draw = armRest(f0, if ("cable_low" in m.props) pulleys(gl, gr, "cable_low", rig)[0] else null)
+                out.forEach(draw)
+            }
+            "roman_chair" -> {
+                val draw = romanChair(f0, gl[0], gr[0])
+                out.forEach(draw)
+            }
             "leg_extension", "leg_curl" -> legPad(out, frames, i2)
             "machine_handles" -> {
                 val piv = listOf("L", "R").map { s ->
@@ -382,7 +391,9 @@ object Props {
         val pv = Stage.pt(f0, Stage.points[0]); val up = Stage.pt(f0, Stage.points[3])
         val t = unit(sub(up, pv))
         val pm = f0[Skeleton.index.getValue("pelvis")]
-        var nb = unit(doubleArrayOf(-pm[8], -pm[9], -pm[10]))
+        // the pad is behind the back, or under the chest when lying face down on it (chest-supported raises)
+        val down = Stage.facingDown(f0)
+        var nb = unit(if (down) doubleArrayOf(pm[8], pm[9], pm[10]) else doubleArrayOf(-pm[8], -pm[9], -pm[10]))
         nb = unit(sub(nb, scale(t, dot(nb, t))))
         val w = unit(cross(t, nb))
         val a = add(pv, scale(t, .02)); val e = add(up, scale(t, .3))
@@ -390,11 +401,61 @@ object Props {
         val len = norm(sub(e, a))
         val fwd = flat(scale(t, -1.0))
         return fun(f: Frame) {
-            f.box(PAD, doubleArrayOf(pv[0], top - .04, pv[2]), .34, .08, .38, fwd)
-            f.box(FRAME, doubleArrayOf(pv[0], (top - .08) / 2, pv[2]), .08, top - .08, .08)
+            if (!down) {
+                f.box(PAD, doubleArrayOf(pv[0], top - .04, pv[2]), .34, .08, .38, fwd)
+                f.box(FRAME, doubleArrayOf(pv[0], (top - .08) / 2, pv[2]), .08, top - .08, .08)
+            }
             f.boxAxes(PAD, c, w, .3, nb, .07, t, len)
             val foot = doubleArrayOf(c[0], 0.0, c[2]); val brace = add(c, scale(nb, .04))
             if (brace[1] > top) f.cylBetween(FRAME, foot, brace, .025)
+        }
+    }
+
+    /**
+     * A preacher pad under the upper arms, set where they are at the start of the rep, on a post; mounted on the
+     * low cable column when there is one ([pulley]).
+     */
+    private fun armRest(f0: Array<DoubleArray>, pulley: DoubleArray?): (Frame) -> Unit {
+        val bi = Skeleton.index
+        fun joint(k: String) = Poser.ap(f0[bi.getValue(k)], Skeleton.bones[bi.getValue(k)].p)
+        val sh = mid(joint("shoulderL"), joint("shoulderR")); val el = mid(joint("elbowL"), joint("elbowR"))
+        val u = unit(sub(el, sh))
+        val dn = doubleArrayOf(0.0, -1.0, 0.0)
+        val n = unit(sub(dn, scale(u, dot(dn, u))).let { if (norm(it) < .1) doubleArrayOf(0.0, 0.0, -1.0) else it })
+        val c = add(add(sh, scale(sub(el, sh), .62)), scale(n, .085))
+        val x = unit(cross(n, u))
+        val wide = norm(sub(joint("elbowL"), joint("elbowR"))) + .25
+        val base = add(c, scale(n, .04))
+        return fun(f: Frame) {
+            f.boxAxes(PAD, c, x, wide, n, .07, u, .34)
+            f.cylBetween(FRAME, base, doubleArrayOf(base[0], .03, base[2]), .03)
+            f.box(FRAME, doubleArrayOf(base[0], .015, base[2]), .4, .03, .4)
+            if (pulley != null) {
+                val y = (base[1] * .55).coerceAtLeast(.3)
+                f.cylBetween(FRAME, doubleArrayOf(base[0], y, base[2]), doubleArrayOf(pulley[0], y, pulley[2] + .08), .025)
+            }
+        }
+    }
+
+    /** A captain's chair: forearm pads with handles at the hands and a back pad behind the trunk. */
+    private fun romanChair(f0: Array<DoubleArray>, gl: DoubleArray, gr: DoubleArray): (Frame) -> Unit {
+        val bi = Skeleton.index
+        fun joint(k: String) = Poser.ap(f0[bi.getValue(k)], Skeleton.bones[bi.getValue(k)].p)
+        val arms = listOf(joint("elbowL") to gl, joint("elbowR") to gr)
+        val backZ = minOf(Stage.pt(f0, Stage.points[2])[2] - Stage.points[2].r, Stage.pt(f0, Stage.points[0])[2] - Stage.points[0].r) - .04
+        val pv = Stage.pt(f0, Stage.points[0]); val up = Stage.pt(f0, Stage.points[3])
+        val padY = (pv[1] + up[1]) / 2
+        return fun(f: Frame) {
+            for ((e, g) in arms) {
+                val d = flat(sub(g, e)); val c = mid(e, g)
+                f.box(PAD, doubleArrayOf(c[0], minOf(e[1], g[1]) - .07, c[2] - d[2] * .05), .11, .05, norm(flat3(sub(g, e))) + .12, d)
+                f.cyl(STEEL, doubleArrayOf(g[0], g[1], g[2]), doubleArrayOf(0.0, 1.0, 0.0), .12, .016)
+                val px = g[0] + (if (g[0] > 0) .1 else -.1)
+                f.box(FRAME, doubleArrayOf(px, (g[1] - .08) / 2, backZ), .05, g[1] - .08, .05)
+                f.cylBetween(FRAME, doubleArrayOf(px, g[1] - .1, backZ), doubleArrayOf(px, g[1] - .1, g[2]), .02)
+            }
+            f.box(PAD, doubleArrayOf(0.0, padY, backZ - .03), .36, maxOf(.4, up[1] - pv[1] + .2), .06)
+            f.box(FRAME, doubleArrayOf(0.0, .02, backZ - .1), .9, .04, .5)
         }
     }
 

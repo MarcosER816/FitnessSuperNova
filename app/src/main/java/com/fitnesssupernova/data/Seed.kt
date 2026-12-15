@@ -48,7 +48,60 @@ object Seed {
         ex("seed_bike", "Cycling", "Road or stationary bike.",
             mapOf("vl" to 14, "vm" to 13, "vi" to 10, "rf" to 8, "gmax" to 18, "bf" to 6, "st" to 5, "sm" to 4,
                 "gasm" to 8, "gasl" to 6, "sol" to 6, "ta" to 2), type = ExType.CARDIO),
+        // added in data version 3 (also given to existing users once, see [withNewStarters])
+        ex("seed_preacher", "Preacher curl", "Low-cable curl with the upper arms on an arm rest (preacher pad).",
+            mapOf("bic" to 55, "brach" to 30, "brad" to 12, "fcr" to 3)),
+        ex("seed_deadhang", "Dead hang", "Hang from a bar with straight arms. Log the seconds as reps; weight 0 = bodyweight.",
+            mapOf("fds" to 25, "fcu" to 10, "fcr" to 10, "palm" to 5, "lat" to 15, "termaj" to 5, "trapl" to 10, "rhomb" to 5,
+                "then" to 5, "hypo" to 5, "brad" to 5)),
+        ex("seed_zottman", "Zottman hammer curl", "Curl up with a hammer grip, turn the palms down at the top, lower slowly.",
+            mapOf("brach" to 30, "brad" to 30, "bic" to 25, "ecrl" to 5, "extd" to 5, "ecrb" to 5)),
+        ex("seed_y_raise", "Incline dumbbell Y raise", "Chest on an incline bench, raise the dumbbells overhead in a Y.",
+            mapOf("trapl" to 30, "dell" to 20, "delp" to 10, "trapm" to 15, "serr" to 10, "infra" to 5, "supra" to 5, "rhomb" to 5)),
+        ex("seed_roman_chair", "Roman chair leg raise", "Forearms on the pads of a captain's chair, raise the straight legs.",
+            mapOf("rect" to 35, "eobl" to 12, "iobl" to 10, "rf" to 15, "sart" to 6, "tfl" to 6, "pect" to 6, "addl" to 5, "lat" to 5)),
+        ex("seed_pressdown_bar", "Triceps pressdown with bar", "High cable, straight bar, overhand grip, elbows at the sides.",
+            mapOf("trilat" to 35, "trimed" to 30, "trilong" to 25, "anc" to 5, "ecu" to 5)),
+        ex("seed_chinup", "Chin-up", "Pull-up with the palms facing you. Weight 0 = bodyweight.",
+            mapOf("lat" to 32, "bic" to 20, "brach" to 10, "brad" to 5, "termaj" to 8, "rhomb" to 7, "trapl" to 6, "pecs" to 5, "fds" to 4, "delp" to 3)),
+        ex("seed_kickback", "Cable triceps kickback", "Hinged forward, upper arm along the body, straighten the elbow against a low cable.",
+            mapOf("trilong" to 35, "trilat" to 30, "trimed" to 25, "anc" to 5, "delp" to 5), uni = true),
+        ex("seed_close_dip", "Close-grip dip", "Upright dip on narrow bars, elbows tucked, for the triceps.",
+            mapOf("trilat" to 25, "trimed" to 20, "trilong" to 15, "anc" to 4, "pecs" to 15, "pecc" to 6, "dela" to 10, "pmin" to 5)),
+        ex("seed_pushup", "Push-up", "Hands under the shoulders, body straight, chest to the floor.",
+            mapOf("pecs" to 35, "pecc" to 10, "dela" to 15, "trilat" to 10, "trimed" to 8, "trilong" to 5, "serr" to 7, "rect" to 5, "eobl" to 5)),
+        ex("seed_diamond_pushup", "Diamond push-up", "Push-up with the hands together under the chest.",
+            mapOf("trilat" to 18, "trimed" to 16, "trilong" to 10, "anc" to 4, "pecs" to 25, "pecc" to 8, "dela" to 10, "serr" to 4, "rect" to 5)),
+        ex("seed_leanin_lateral", "Lean-in dumbbell lateral raise", "One-arm lateral raise with the trunk leaning toward the working side.",
+            mapOf("dell" to 70, "supra" to 12, "trapu" to 8, "dela" to 5, "delp" to 5), uni = true),
+        ex("seed_db_ohp", "Dumbbell overhead press", "Standing press of two dumbbells from the shoulders to overhead.",
+            mapOf("dela" to 30, "dell" to 20, "trilat" to 10, "trimed" to 9, "trilong" to 6, "trapu" to 8, "serr" to 7, "pecc" to 5, "supra" to 2, "rect" to 3)),
+        ex("seed_cable_deadlift", "Cable deadlift", "Deadlift a bar on the low cable from the floor to standing.",
+            mapOf("gmax" to 24, "erec" to 20, "bf" to 9, "st" to 8, "sm" to 8, "addm" to 7, "vl" to 4, "vm" to 3, "vi" to 3, "trapm" to 5, "lat" to 5, "fds" to 4)),
+        ex("seed_wide_pulldown", "Wide-grip lat pulldown", "Wide overhand bar pulled to the upper chest.",
+            mapOf("lat" to 40, "termaj" to 10, "rhomb" to 8, "trapl" to 8, "trapm" to 5, "delp" to 6, "bic" to 10, "brach" to 6, "brad" to 4, "pmin" to 3)),
+        ex("seed_neutral_pulldown", "Neutral-grip lat pulldown", "Close handle with the palms facing, pulled to the chest.",
+            mapOf("lat" to 38, "termaj" to 8, "rhomb" to 7, "trapl" to 7, "bic" to 12, "brach" to 12, "brad" to 8, "delp" to 4, "pecs" to 4)),
+        ex("seed_cable_row", "Seated cable row", "Seated, pull the low-cable handle to the belly.",
+            mapOf("lat" to 28, "trapm" to 16, "rhomb" to 14, "delp" to 10, "bic" to 10, "brach" to 6, "brad" to 4, "erec" to 7, "termaj" to 5)),
+        ex("seed_cable_pullover", "Cable lat pullover", "Straight arms, pull the high-cable bar from overhead down to the thighs.",
+            mapOf("lat" to 45, "termaj" to 15, "pecs" to 12, "trilong" to 10, "serr" to 8, "delp" to 5, "rect" to 5)),
     )
+
+    /** starter exercises added with data version 3 */
+    private val addedIn3 = setOf("seed_preacher", "seed_deadhang", "seed_zottman", "seed_y_raise", "seed_roman_chair", "seed_pressdown_bar",
+        "seed_chinup", "seed_kickback", "seed_close_dip", "seed_pushup", "seed_diamond_pushup", "seed_leanin_lateral", "seed_db_ohp",
+        "seed_cable_deadlift", "seed_wide_pulldown", "seed_neutral_pulldown", "seed_cable_row", "seed_cable_pullover")
+
+    /**
+     * Data saved before version 3 gets the starter exercises added since, once: those the user has neither
+     * (same id) nor made themselves (same name). Deleted ones are not brought back later.
+     */
+    fun withNewStarters(list: List<Exercise>, fromVersion: Int): List<Exercise> {
+        if (fromVersion >= 3) return list
+        val names = list.map { it.name.trim().lowercase() }.toSet(); val ids = list.map { it.id }.toSet()
+        return list + exercises.filter { it.id in addedIn3 && it.id !in ids && it.name.lowercase() !in names }
+    }
 
     private fun lift(id: String, reps: Int, weight: Double, sets: Int = 3) =
         RoutineItem(exerciseId = id, sets = List(sets) { SetPlan(reps, weight) })

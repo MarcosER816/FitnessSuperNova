@@ -43,6 +43,17 @@ class MovementStrainTest {
         split("Cable crunch", 40.0).let { assertTrue(it.toString(), it.sum("rect", "eobl", "iobl") >= 50) }
     }
 
+    @Test fun newStartersWorkTheRightMuscles() {
+        split("Preacher curl", 20.0).let { assertTrue(it.toString(), it.sum("bic", "brach", "brad") >= 70) }
+        split("Zottman hammer curl", 12.0).let { assertTrue(it.toString(), it.sum("bic", "brach", "brad") >= 70) }
+        split("Triceps pressdown with bar", 30.0).let { assertTrue(it.toString(), it.sum("trilong", "trilat", "trimed", "anc") >= 70) }
+        split("Cable triceps kickback", 10.0, uni = true).let { assertTrue(it.toString(), it.sum("trilong", "trilat", "trimed", "anc") >= 60) }
+        split("Dumbbell overhead press", 30.0).let { assertTrue(it.toString(), it.sum("dela", "dell", "trilong", "trilat", "trimed", "anc", "trapu", "serr") >= 60) }
+        split("Cable deadlift", 80.0).let { assertTrue(it.toString(), it.sum("gmax", "st", "bf", "sm", "erec", "addm") >= 40) } // the front pulley also pulls the arms forward
+        split("Lean-in dumbbell lateral raise", 10.0, uni = true).let { assertEquals(it.toString(), "dell", it.keys.first()) }
+        split("Roman chair leg raise", 0.0).let { assertTrue(it.toString(), it.sum("rect", "eobl", "iobl", "rf", "sart", "tfl", "pect") >= 60) }
+    }
+
     @Test fun sameScaleAsTheSimpleModel() {
         // a curl moves the dumbbells ~0.6 m: strain per rep near the weight (× path / 0.5 m)
         val p = MovementStrain.profile(Presets.all.getValue("Biceps curl"))!!

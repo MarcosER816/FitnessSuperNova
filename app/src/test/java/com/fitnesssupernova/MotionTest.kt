@@ -209,6 +209,27 @@ class MotionTest {
         assertEquals(null, Seed.withMovements(old, DATA_VERSION).first { it.id == "seed_bench" }.movement!!.preset)
     }
 
+    @Test fun olderDataGetsTheNewStartersOnce() {
+        val old = Seed.initial().exercises.filter { it.id != "seed_chinup" && it.id != "seed_pushup" }
+            .map { if (it.id == "seed_preacher") it.copy(id = "mine", name = "PREACHER CURL") else it }
+        val added = Seed.withNewStarters(old, 2)
+        assertTrue(added.any { it.id == "seed_chinup" } && added.any { it.id == "seed_pushup" })
+        assertTrue(added.none { it.id == "seed_preacher" }) // the user's own one with that name is kept instead
+        assertEquals(old.size, Seed.withNewStarters(old, DATA_VERSION).size)
+    }
+
+    @Test fun preacherPadSitsUnderTheUpperArms() {
+        val m = Presets.all.getValue("Preacher curl")
+        val b = Baker.bake(m, emptyMap())
+        assertTrue(b.pieces.size > 6)
+        val fr = Baker.frames(m)
+        val el = Skeleton.index.getValue("elbowL")
+        val e0 = Poser.ap(fr.placed[0][el], Skeleton.bones[el].p)
+        val e1 = Poser.ap(fr.placed[Baker.poseFrame(m, fr.placed.size, 1)][el], Skeleton.bones[el].p)
+        // the upper arm stays on the pad while the elbow bends
+        for (a in 0 until 3) assertEquals(e0[a], e1[a], .04)
+    }
+
     @Test fun bakedFileRoundTrip() {
         val b = Baker.bake(Presets.all.getValue("Bench press"), emptyMap())
         val f = File.createTempFile("motion", ".bin")

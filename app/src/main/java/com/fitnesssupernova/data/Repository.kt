@@ -41,7 +41,7 @@ class Repository(private val context: Context) {
     }
 
     private fun load(): AppData = try {
-        if (file.exists()) AppJson.decodeFromString(AppData.serializer(), file.readText()).normalized().let(Migration::migrate).let { it.copy(exercises = Seed.withMovements(it.exercises, it.version), version = DATA_VERSION) }
+        if (file.exists()) AppJson.decodeFromString(AppData.serializer(), file.readText()).normalized().let(Migration::migrate).let { it.copy(exercises = Seed.withMovements(Seed.withNewStarters(it.exercises, it.version), it.version), version = DATA_VERSION) }
         else Seed.initial()
     } catch (e: Exception) {
         // keep a copy of the unreadable file rather than silently losing it
