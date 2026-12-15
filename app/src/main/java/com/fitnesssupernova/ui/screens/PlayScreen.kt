@@ -167,9 +167,10 @@ private fun LiftRunner(w: Workout, phase: Phase.Lift) {
         Text("Set ${phase.set + 1}/${w.totalSets()}", color = p.text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         if (phase.side != null) Chip(w.sideName(phase.side), selected = true, color = p.accent2)
     }
-    if (plan != null) Dim("Plan: ${plan.reps} × ${fmtW(plan.weight)}" + if (phase.side != null) " · each side, non-dominant first" else "")
     val d = appData()
     val ex = w.exercise()
+    if (ex.type.timed) { HoldRunner(w, phase, plan?.reps); return }
+    if (plan != null) Dim("Plan: ${plan.reps} × ${fmtW(plan.weight)}" + if (phase.side != null) " · each side, non-dominant first" else "")
     val last = remember(ex.id, phase) { Engine.lastEntry(d, ex.id, w.start)?.second?.sets?.filter { it.side == phase.side }?.getOrNull(phase.set) }
     if (last != null) Dim("Last time: ${last.reps} × ${fmtW(last.weight)}", color = p.accent2)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -178,6 +179,31 @@ private fun LiftRunner(w: Workout, phase: Phase.Lift) {
             { w.weight = Gear.stepDown(w.weight, step) }, Modifier.weight(1f), big = true)
     }
     PrimaryButton("Set done", Modifier.fillMaxWidth()) { haptic(true); w.setDone() }
+}
+
+/** A stretch: the set's reps are the seconds to hold; a countdown finishes the set by itself. */
+@Composable
+private fun HoldRunner(w: Workout, phase: Phase.Lift, planned: Int?) {
+    val p = LocalPalette.current
+    val haptic = rememberHaptic()
+    var left by remember(phase) { mutableStateOf<Int?>(null) }
+    if (planned != null) Dim("Plan: hold ${planned} s" + if (phase.side != null) " · each side, non-dominant first" else "")
+    val cur = left
+    if (cur == null) {
+        Stepper("Seconds", "${w.reps}", { w.reps = (w.reps + 5).coerceAtMost(180) }, { w.reps = (w.reps - 5).coerceAtLeast(5) }, Modifier.fillMaxWidth(), big = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Done", Modifier.weight(1f)) { haptic(true); w.setDone() }
+            PrimaryButton("Start ${w.reps} s hold", Modifier.weight(1f)) { haptic(false); left = w.reps }
+        }
+    } else {
+        LaunchedEffect(phase, cur) {
+            if (cur <= 0) { haptic(true); w.setDone() } else { kotlinx.coroutines.delay(1000); left = cur - 1 }
+        }
+        Text("$cur s", color = p.text, fontWeight = FontWeight.Black, fontSize = 56.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        LinearProgressIndicator(progress = { 1f - cur / w.reps.coerceAtLeast(1).toFloat() }, modifier = Modifier.fillMaxWidth())
+        Dim("Breathe out and relax into the stretch. No bouncing.")
+        SecondaryButton("Stop and save ${w.reps - cur} s", Modifier.fillMaxWidth()) { w.reps = (w.reps - cur).coerceAtLeast(1); left = null; haptic(true); w.setDone() }
+    }
 }
 
 @Composable

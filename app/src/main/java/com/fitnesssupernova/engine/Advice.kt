@@ -117,8 +117,8 @@ object Advice {
                 return@mapIndexedNotNull ItemAdvice(idx, item, ex, emptyList(), minutes, intensity, kmh, reason, notes, factor)
             }
 
-            if (ex.type == ExType.WARMUP) {
-                val why = "Warm-up: keep it easy, no progression"
+            if (ex.type.light) {
+                val why = if (ex.type == ExType.STRETCH) "Stretch: hold it relaxed, no progression" else "Warm-up: keep it easy, no progression"
                 return@mapIndexedNotNull ItemAdvice(idx, item, ex, item.sets.mapIndexed { i, s -> SetAdvice(i, s.reps, s.weight, s.reps, s.weight, why) },
                     item.minutes, item.intensity, item.kmh, why, emptyList(), 1.0)
             }

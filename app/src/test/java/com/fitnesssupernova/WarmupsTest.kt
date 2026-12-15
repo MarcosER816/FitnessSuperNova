@@ -56,4 +56,19 @@ class WarmupsTest {
         val back = Transfer.parseExercises(Transfer.exerciseToJson(warm.first())).single()
         assertEquals(ExType.WARMUP, back.type)
     }
+
+    @Test fun stretchesCoverEveryGroupAndHoldForSeconds() {
+        val st = d.exercises.filter { it.type == ExType.STRETCH }
+        MuscleGroup.entries.forEach { g -> assertTrue(g.label, st.any { Warmups.group(it) == g }) }
+        st.forEach { assertTrue(it.name, it.movement?.preset != null && it.movement!!.preset in Presets.all) }
+        assertEquals(30, Warmups.item(st.first()).sets.first().reps)
+        // a 30 s hold barely counts, and is no work set
+        val e = Entry(st.first().id, RoutineItem(st.first().id), List(2) { DoneSet(30, 0.0) })
+        assertTrue(Engine.entryStrain(e, st.first(), 80.0).values.sum() < Engine.entryStrain(e, st.first().copy(type = ExType.WEIGHTS), 80.0).values.sum() * .02)
+        assertTrue(Engine.entryEffSets(e, st.first()).isEmpty())
+        // a leg day gets leg stretches, at the end
+        val items = listOf(RoutineItem("seed_squat", sets = List(3) { SetPlan(5, 100.0) }))
+        assertEquals(MuscleGroup.LEGS, Warmups.group(Warmups.pick(d, items, type = ExType.STRETCH).first()))
+        assertEquals(ExType.STRETCH, ExType.parse("Stretch")); assertEquals(ExType.STRETCH, ExType.parse("stretching"))
+    }
 }

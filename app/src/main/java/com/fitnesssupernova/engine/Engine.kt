@@ -164,10 +164,19 @@ object Engine {
      * the body moves (dumbbells logged per hand, a 2:1 pulley, a bar not included in the log) and places the pulleys.
      */
     fun entryStrain(e: Entry, ex: Exercise, bodyMass: Double, fromMovement: Boolean = false, rig: Rig = Rig()): Map<String, Double> =
-        rawStrain(e, ex, bodyMass, fromMovement, rig).let { s -> if (ex.type == ExType.WARMUP) s.mapValues { it.value * WARMUP_SHARE } else s }
+        rawStrain(e, ex, bodyMass, fromMovement, rig).let { s ->
+            when (ex.type) {
+                ExType.WARMUP -> s.mapValues { it.value * WARMUP_SHARE }
+                // a stretch's reps are seconds held: count each second as a tiny fraction of a body-weight rep
+                ExType.STRETCH -> s.mapValues { it.value * STRETCH_SHARE }
+                else -> s
+            }
+        }
 
     /** a warm-up counts this much of the same work done as a lift: it prepares the muscles, it hardly tires them */
     const val WARMUP_SHARE = 0.2
+    /** a stretch held for a second counts this much of one rep: stretching loosens, it does not load */
+    const val STRETCH_SHARE = 0.01
 
     private fun rawStrain(e: Entry, ex: Exercise, bodyMass: Double, fromMovement: Boolean, rig: Rig): Map<String, Double> {
         val out = HashMap<String, Double>()
@@ -208,14 +217,14 @@ object Engine {
 
     fun entryEffSets(e: Entry, ex: Exercise): Map<String, Double> {
         val n = if (ex.type == ExType.CARDIO) e.minutes / 10.0
-        else if (ex.type == ExType.WARMUP) 0.0 // warm-up sets are not work sets
+        else if (ex.type.light) 0.0 // warm-up and stretch sets are not work sets
         else if (ex.unilateral) e.sets.size / 2.0 else e.sets.size.toDouble()
         val mx = maxShare(ex)
         return ex.strain.mapValues { (_, s) -> n * setCredit(s, mx) }.filterValues { it > 0 }
     }
 
     fun itemEffSets(it: RoutineItem, ex: Exercise): Map<String, Double> {
-        val n = when (ex.type) { ExType.CARDIO -> it.minutes / 10.0; ExType.WARMUP -> 0.0; else -> it.sets.size.toDouble() }
+        val n = when (ex.type) { ExType.CARDIO -> it.minutes / 10.0; ExType.WARMUP, ExType.STRETCH -> 0.0; else -> it.sets.size.toDouble() }
         val mx = maxShare(ex)
         return ex.strain.mapValues { (_, s) -> n * setCredit(s, mx) }.filterValues { v -> v > 0 }
     }

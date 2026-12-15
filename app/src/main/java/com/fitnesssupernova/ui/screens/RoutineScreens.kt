@@ -198,7 +198,7 @@ fun defaultItem(d: com.fitnesssupernova.data.AppData, ex: Exercise): RoutineItem
     else {
         val w = last?.sets?.maxOfOrNull { it.weight } ?: 0.0
         val reps = last?.sets?.firstOrNull()?.reps ?: 10
-        if (ex.type == ExType.WARMUP) Warmups.item(ex) else RoutineItem(ex.id, sets = List(3) { SetPlan(reps, w) })
+        if (ex.type.light) Warmups.item(ex) else RoutineItem(ex.id, sets = List(3) { SetPlan(reps, w) })
     }
 }
 
@@ -218,11 +218,11 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
     val items = route.items
     fun save() {
         app.repo.upsertRoutine(r.copy(items = items.toList()))
-        val sets = items.sumOf { it2 -> if (d.exercise(it2.exerciseId)?.type in setOf(ExType.CARDIO, ExType.WARMUP)) 0 else it2.sets.size }
+        val sets = items.sumOf { it2 -> if (d.exercise(it2.exerciseId)?.type.let { t -> t == null || t == ExType.CARDIO || t.light }) 0 else it2.sets.size }
         app.notify("Saved \"${r.title}\": ${items.size} exercise${if (items.size == 1) "" else "s"}" + if (sets > 0) ", $sets sets" else "")
     }
     Screen(r.title, onBack = { app.nav.pop() }) {
-        Dim("Lifts: 1–5 sets of reps × weight (0 kg = bodyweight). Cardio: minutes and mean intensity (1–10) or km/h. Warm-ups go first: easy sets that prepare the muscles.")
+        Dim("Lifts: 1–5 sets of reps × weight (0 kg = bodyweight). Cardio: minutes and mean intensity (1–10) or km/h. Warm-ups go first: easy sets that prepare the muscles. Stretches go last: holds in seconds.")
         items.forEachIndexed { idx, item ->
             val ex = d.exercise(item.exerciseId) ?: return@forEachIndexed
             CardBox(Modifier.fillMaxWidth().entrance(idx)) {
@@ -257,12 +257,16 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
                     }
                 } else {
                     val step = d.weightStep(ex)
+                    // stretches: seconds held, in steps of 5, no weight
+                    val timed = ex.type.timed
+                    val rStep = if (timed) 5 else 1; val rMax = if (timed) 180 else 100
                     item.sets.forEachIndexed { si, s ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Set ${si + 1}", color = p.textDim, modifier = Modifier.width(44.dp), style = MaterialTheme.typography.bodySmall)
-                            MiniStepper("${s.reps}", { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(reps = (x.reps + 1).coerceAtMost(100)) else x }) },
-                                { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(reps = (x.reps - 1).coerceAtLeast(1)) else x }) }, suffix = " r")
-                            MiniStepper(if (s.weight <= 0) "BW" else fmt1(s.weight),
+                            MiniStepper("${s.reps}", { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(reps = (x.reps + rStep).coerceAtMost(rMax)) else x }) },
+                                { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(reps = (x.reps - rStep).coerceAtLeast(rStep)) else x }) }, suffix = if (timed) " s" else " r",
+                                modifier = if (timed) Modifier.weight(1f) else Modifier)
+                            if (!timed) MiniStepper(if (s.weight <= 0) "BW" else fmt1(s.weight),
                                 { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(weight = Gear.stepUp(x.weight, step)) else x }) },
                                 { items[idx] = item.copy(sets = item.sets.mapIndexed { k, x -> if (k == si) x.copy(weight = Gear.stepDown(x.weight, step)) else x }) },
                                 Modifier.weight(1f))
@@ -280,13 +284,20 @@ fun RoutineEditScreen(route: Route.RoutineEdit) {
         SecondaryButton("+ Add exercise", Modifier.fillMaxWidth(), color = p.accent2) {
             app.nav.push(Route.ExercisePicker("Add to ${r.title}") { ex -> items.add(defaultItem(app.repo.value, ex)); app.notify("Added ${ex.name}", NoticeKind.INFO) })
         }
-        // warm-ups for the muscle groups this routine works, put first
+        // warm-ups for the muscle groups this routine works, put first; stretches for them, put last
         val warm = remember(items.toList(), d.exercises) { Warmups.pick(d, items.toList()) }
+        val stretches = remember(items.toList(), d.exercises) { Warmups.pick(d, items.toList(), type = ExType.STRETCH) }
         if (warm.isNotEmpty()) SecondaryButton("+ Add warm-ups (${warm.size})", Modifier.fillMaxWidth(), color = p.accent) {
             val at = items.indexOfFirst { d.exercise(it.exerciseId)?.type != ExType.WARMUP }.let { if (it < 0) items.size else it }
             items.addAll(at, warm.map { Warmups.item(it) })
             app.notices.show("Added warm-ups: " + warm.joinToString { it.name }, NoticeKind.INFO, "Undo") {
                 warm.forEach { w -> items.indexOfFirst { it.exerciseId == w.id }.takeIf { it >= 0 }?.let { items.removeAt(it) } }
+            }
+        }
+        if (stretches.isNotEmpty()) SecondaryButton("+ Add stretches (${stretches.size})", Modifier.fillMaxWidth(), color = p.accent) {
+            items.addAll(stretches.map { Warmups.item(it) })
+            app.notices.show("Added stretches: " + stretches.joinToString { it.name }, NoticeKind.INFO, "Undo") {
+                stretches.forEach { w -> items.indexOfLast { it.exerciseId == w.id }.takeIf { it >= 0 }?.let { items.removeAt(it) } }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

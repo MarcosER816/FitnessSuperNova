@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -100,7 +101,7 @@ fun ExercisesHome() {
         var only by rememberSaveable { mutableStateOf<ExType?>(null) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("All", selected = only == null) { only = null }
-            ExType.entries.forEach { t -> if (d.exercises.any { it.type == t }) Chip(if (t == ExType.WARMUP) "Warm-ups" else t.label, selected = only == t) { only = if (only == t) null else t } }
+            ExType.entries.forEach { t -> if (d.exercises.any { it.type == t }) Chip(t.plural, selected = only == t) { only = if (only == t) null else t } }
         }
         val tiles: List<Exercise?> = listOf<Exercise?>(null) + d.exercises.filter { only == null || it.type == only }.sortedBy { it.name.lowercase() }
         Grid(tiles) { i, ex ->
@@ -122,6 +123,7 @@ fun ExercisesHome() {
 fun typeIcon(t: ExType) = when (t) {
     ExType.CARDIO -> Icons.AutoMirrored.Filled.DirectionsRun
     ExType.WARMUP -> Icons.Filled.SelfImprovement
+    ExType.STRETCH -> Icons.Filled.AccessibilityNew
     ExType.WEIGHTS -> Icons.Filled.FitnessCenter
 }
 
@@ -171,11 +173,13 @@ fun ExerciseDetailScreen(exerciseId: String) {
         val from = now - range.days * DAY
         val entries = { ss: List<com.fitnesssupernova.data.Session> -> ss.flatMap { s -> s.entries.filter { it.exerciseId == ex.id } } }
         if (ex.type != ExType.CARDIO) {
-            SectionTitle("Max weight per week")
-            CardBox(Modifier.fillMaxWidth()) {
-                LineChart(listOf(Series("kg", weekly(d, range, now) { ss -> entries(ss).flatMap { it.sets }.maxOfOrNull { it.weight } }, p.graph1)), xMin = from, xMax = now)
+            if (!ex.type.timed) {
+                SectionTitle("Max weight per week")
+                CardBox(Modifier.fillMaxWidth()) {
+                    LineChart(listOf(Series("kg", weekly(d, range, now) { ss -> entries(ss).flatMap { it.sets }.maxOfOrNull { it.weight } }, p.graph1)), xMin = from, xMax = now)
+                }
             }
-            SectionTitle("Most reps in a set per week")
+            SectionTitle(if (ex.type.timed) "Longest hold per week (s)" else "Most reps in a set per week")
             CardBox(Modifier.fillMaxWidth()) {
                 LineChart(listOf(Series("reps", weekly(d, range, now) { ss -> entries(ss).flatMap { it.sets }.maxOfOrNull { it.reps.toDouble() } }, p.graph2)), xMin = from, xMax = now)
             }

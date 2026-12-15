@@ -6,14 +6,21 @@ import kotlinx.serialization.Serializable
 enum class ExType {
     WEIGHTS, CARDIO,
     /** light preparation before the work sets: logged like weights, barely adds to strain and no progression */
-    WARMUP;
+    WARMUP,
+    /** held stretches, usually after the work: each set's "reps" are the seconds held */
+    STRETCH;
 
-    val label: String get() = when (this) { WEIGHTS -> "Weights"; CARDIO -> "Cardio"; WARMUP -> "Warm-up" }
+    val label: String get() = when (this) { WEIGHTS -> "Weights"; CARDIO -> "Cardio"; WARMUP -> "Warm-up"; STRETCH -> "Stretch" }
+    val plural: String get() = when (this) { WARMUP -> "Warm-ups"; STRETCH -> "Stretches"; else -> label }
+    /** prepares or loosens rather than trains: hardly any strain, no work sets, no progression */
+    val light: Boolean get() = this == WARMUP || this == STRETCH
+    /** sets are held for a time: their reps are seconds */
+    val timed: Boolean get() = this == STRETCH
 
     companion object {
-        /** from an imported "type": "Cardio", "Warm-up" (also "warmup", "warm up"), anything else is Weights */
+        /** from an imported "type": "Cardio", "Warm-up" (also "warmup", "warm up"), "Stretch", anything else is Weights */
         fun parse(s: String?): ExType = s?.lowercase()?.filter { it.isLetter() }.let {
-            when { it == null -> WEIGHTS; it.startsWith("c") -> CARDIO; it.startsWith("warm") -> WARMUP; else -> WEIGHTS }
+            when { it == null -> WEIGHTS; it.startsWith("c") -> CARDIO; it.startsWith("warm") -> WARMUP; it.startsWith("stretch") -> STRETCH; else -> WEIGHTS }
         }
     }
 }
@@ -185,8 +192,8 @@ data class Prefs(
 
 const val PLAN_REST = "REST"
 
-/** 2: starter exercises got the reworked movements (body positions, equipment, tempo); 3: 18 more starter exercises; 4: warm-ups for each muscle group */
-const val DATA_VERSION = 4
+/** 2: starter exercises got the reworked movements (body positions, equipment, tempo); 3: 18 more starter exercises; 4: warm-ups for each muscle group; 5: stretches */
+const val DATA_VERSION = 5
 
 @Serializable
 data class AppData(

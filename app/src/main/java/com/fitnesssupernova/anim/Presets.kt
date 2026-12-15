@@ -29,6 +29,11 @@ object Presets {
     private val SIDE = 1.25f
     private val onBack = "body" to j("x" to -90f)
     private val faceDown = "body" to j("x" to 90f)
+    /** sitting upright on the floor */
+    private val onSeat = "body" to j("x" to 0f)
+    /** a stretch: ease in (1.5 s), hold (3 s), ease out (1.5 s) */
+    private fun str(vararg keys: Map<String, Map<String, Float>>, support: String = SUPPORT_FEET, props: List<String> = emptyList(), yaw: Float? = null) =
+        mv(7f, *keys, support = support, props = props, moves = listOf(1.5f, 1.5f), holds = listOf(.5f, 3f), yaw = yaw)
     /** lying on a bench: feet down on the floor either side */
     private val benchLegs = arrayOf("hip" to j("x" to -12f, "z" to 22f), "knee" to j("x" to 85f))
 
@@ -336,6 +341,62 @@ object Presets {
             support = SUPPORT_FLOOR, props = listOf("mat"), moves = listOf(1f, 1.3f), holds = listOf(.2f, .6f), yaw = SIDE),
         "Calf raise (bodyweight)" to mv(1.8f, pose(), pose("ankle" to j("x" to 40f)),
             moves = listOf(.7f, 1f), holds = listOf(.1f, .4f), yaw = 1.0f),
+        // stretches: ease into the position, hold, ease out (long hold at the second pose)
+        "Doorway chest stretch" to str(
+            pose("shoulder" to j("z" to 85f), "elbow" to j("x" to 5f)),
+            pose("shoulder" to j("z" to 88f, "x" to -30f), "elbow" to j("x" to 5f), "chest" to j("x" to -10f)), yaw = .9f),
+        "Cross-body shoulder stretch" to str(
+            pose("shoulderL" to j("x" to 30f), "shoulderR" to j("x" to 20f), "elbowR" to j("x" to 30f)),
+            pose("shoulderL" to j("x" to 88f), "elbowL" to j("x" to 5f), "chest" to j("y" to -30f), "waist" to j("y" to -10f), "neck" to j("y" to 35f),
+                "shoulderR" to j("x" to 70f), "elbowR" to j("x" to 110f)), yaw = .3f),
+        "Overhead triceps stretch" to str(
+            pose("shoulderL" to j("x" to 30f), "shoulderR" to j("x" to 20f)),
+            pose("shoulderL" to j("x" to 170f), "elbowL" to j("x" to 140f), "shoulderR" to j("x" to 150f, "z" to -10f), "elbowR" to j("x" to 115f),
+                "neck" to j("x" to 10f)), yaw = .7f),
+        "Wrist flexor stretch" to str(
+            pose("shoulderL" to j("x" to 30f), "shoulderR" to j("x" to 20f)),
+            pose("shoulderL" to j("x" to 90f), "elbowL" to j("x" to 0f, "y" to 0f), "wristL" to j("x" to -65f),
+                "shoulderR" to j("x" to 80f, "z" to -15f), "elbowR" to j("x" to 35f, "y" to 0f)), yaw = SIDE),
+        "Child's pose" to str(
+            pose("hip" to j("x" to 90f), "knee" to j("x" to 90f), "shoulder" to j("x" to 20f)),
+            pose("hip" to j("x" to 125f), "knee" to j("x" to 145f), "ankle" to j("x" to 45f), "shoulder" to j("x" to 135f),
+                "elbow" to j("x" to 5f), "waist" to j("x" to 10f), "chest" to j("x" to 5f), "neck" to j("x" to 10f)),
+            support = SUPPORT_KNEES, props = listOf("mat"), yaw = SIDE),
+        "Standing side bend" to str(
+            pose("shoulderL" to j("z" to 20f)),
+            pose("shoulderL" to j("z" to 170f), "elbowL" to j("x" to 20f), "waist" to j("z" to -25f), "chest" to j("z" to -20f), "neck" to j("z" to -10f),
+                "shoulderR" to j("z" to 10f)), yaw = 0f),
+        "Cobra stretch" to str(
+            pose("body" to j("x" to 90f), "shoulder" to j("x" to 20f, "z" to 15f), "elbow" to j("x" to 120f), "ankle" to j("x" to 45f)),
+            pose("body" to j("x" to 90f), "shoulder" to j("x" to 30f, "z" to 15f), "elbow" to j("x" to 20f), "ankle" to j("x" to 45f),
+                "waist" to j("x" to -30f), "chest" to j("x" to -25f), "neck" to j("x" to -20f)),
+            support = SUPPORT_FLOOR, props = listOf("mat"), yaw = SIDE),
+        "Neck side stretch" to str(
+            pose(),
+            pose("neck" to j("z" to -35f), "shoulderR" to j("z" to 150f), "elbowR" to j("x" to 125f), "shoulderL" to j("z" to 8f)), yaw = .3f),
+        "Standing quad stretch" to str(
+            pose(),
+            pose("hipL" to j("x" to -10f), "kneeL" to j("x" to 145f), "ankleL" to j("x" to 30f), "shoulderL" to j("x" to -35f), "elbowL" to j("x" to 20f),
+                "shoulderR" to j("z" to 40f)), yaw = SIDE),
+        "Seated forward fold" to str(
+            pose(onSeat, "hip" to j("x" to 90f), "knee" to j("x" to 5f), "shoulder" to j("x" to 20f)),
+            pose("body" to j("x" to 25f), "hip" to j("x" to 115f), "knee" to j("x" to 0f), "ankle" to j("x" to -10f), "waist" to j("x" to 30f),
+                "chest" to j("x" to 25f), "neck" to j("x" to 15f), "shoulder" to j("x" to 75f)),
+            support = SUPPORT_FLOOR, props = listOf("mat"), yaw = SIDE),
+        "Calf stretch" to str(
+            pose(),
+            pose("hipL" to j("x" to 30f), "kneeL" to j("x" to 35f), "hipR" to j("x" to -25f), "kneeR" to j("x" to 0f), "ankleR" to j("x" to -25f),
+                "waist" to j("x" to 10f), "shoulder" to j("x" to 80f), "elbow" to j("x" to 20f)), yaw = SIDE),
+        "Figure-four glute stretch" to str(
+            pose(onBack, "hip" to j("x" to 50f), "knee" to j("x" to 100f)),
+            pose(onBack, "hipR" to j("x" to 95f), "kneeR" to j("x" to 90f), "hipL" to j("x" to 80f, "z" to 40f, "y" to 40f), "kneeL" to j("x" to 95f),
+                "shoulder" to j("x" to 60f), "elbow" to j("x" to 90f)),
+            support = SUPPORT_FLOOR, props = listOf("mat"), yaw = .9f),
+        "Butterfly stretch" to str(
+            pose(onSeat, "hip" to j("x" to 90f, "z" to 15f), "knee" to j("x" to 20f), "shoulder" to j("x" to 30f)),
+            pose("body" to j("x" to -15f), "hip" to j("x" to 95f, "z" to 50f), "knee" to j("x" to 125f), "ankle" to j("x" to 20f), "shoulder" to j("x" to 50f),
+                "elbow" to j("x" to 30f), "waist" to j("x" to 20f)),
+            support = SUPPORT_FLOOR, props = listOf("mat"), yaw = .3f),
         "Hold (still)" to mv(2f, pose()),
     ).mapValuesTo(linkedMapOf()) { (name, m) -> m.copy(preset = name) }
 
@@ -354,6 +415,11 @@ object Presets {
         "seed_wu_cat_cow" to "Cat-cow", "seed_wu_twists" to "Trunk twists", "seed_wu_dead_bug" to "Dead bug", "seed_wu_neck" to "Neck rolls",
         "seed_wu_wrists" to "Wrist rolls", "seed_wu_arm_pumps" to "Arm pumps", "seed_wu_leg_swings" to "Leg swings", "seed_wu_hip_opener" to "Hip opener",
         "seed_wu_air_squat" to "Squat (bodyweight)", "seed_wu_bridge" to "Glute bridge", "seed_wu_calves" to "Calf raise (bodyweight)",
+        "seed_st_chest" to "Doorway chest stretch", "seed_st_cross_body" to "Cross-body shoulder stretch", "seed_st_triceps" to "Overhead triceps stretch",
+        "seed_st_wrist" to "Wrist flexor stretch", "seed_st_childs_pose" to "Child's pose", "seed_st_side_bend" to "Standing side bend",
+        "seed_st_cobra" to "Cobra stretch", "seed_st_neck" to "Neck side stretch", "seed_st_quad" to "Standing quad stretch",
+        "seed_st_forward_fold" to "Seated forward fold", "seed_st_calf" to "Calf stretch", "seed_st_figure_four" to "Figure-four glute stretch",
+        "seed_st_butterfly" to "Butterfly stretch",
         "seed_calf" to "Calf raise", "seed_crunch" to "Cable crunch", "seed_facepull" to "Face pull", "seed_run" to "Run", "seed_bike" to "Cycling",
     )
 }

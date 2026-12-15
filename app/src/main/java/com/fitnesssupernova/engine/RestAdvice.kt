@@ -16,6 +16,7 @@ object RestAdvice {
         if (switchingSides) return RestRec(60, "Switching sides")
         if (nextIsCardio) return RestRec(60, "Before cardio")
         if (ex.type == ExType.WARMUP) return RestRec(20, "Warm-up: just enough to set up the next one")
+        if (ex.type == ExType.STRETCH) return RestRec(15, "Stretch: breathe and set up the next one")
         val compound = Engine.isCompound(ex)
         var (s, why) = if (compound) when {
             reps <= 6 -> 180 to "Compound lift, heavy (≤ 6 reps): 120–180 s"

@@ -115,6 +115,33 @@ object Seed {
             mapOf("gmax" to 45, "bf" to 15, "st" to 10, "sm" to 10, "erec" to 10, "gmed" to 10), type = ExType.WARMUP),
         ex("seed_wu_calves", "Bodyweight calf raises", "Rise onto the toes and lower slowly, no weight. Warms the calves and ankles.",
             mapOf("sol" to 35, "gasm" to 35, "gasl" to 25, "pl" to 5), type = ExType.WARMUP),
+        // stretches, added in data version 5: held after the work, reps = seconds; at least one per muscle group
+        ex("seed_st_chest", "Doorway chest stretch", "Arms out at shoulder height against a doorframe (or just open wide); lean through until the chest stretches. Hold 30 s.",
+            mapOf("pecs" to 40, "pecc" to 25, "dela" to 20, "pmin" to 15), type = ExType.STRETCH),
+        ex("seed_st_cross_body", "Cross-body shoulder stretch", "Bring one straight arm across the chest and pull it in at the elbow with the other hand. Hold each side.",
+            mapOf("delp" to 40, "infra" to 20, "termin" to 15, "rhomb" to 15, "trapm" to 10), type = ExType.STRETCH, uni = true),
+        ex("seed_st_triceps", "Overhead triceps stretch", "Reach one hand down the back, elbow up, and press the elbow back with the other hand. Hold each side.",
+            mapOf("trilong" to 50, "trilat" to 15, "trimed" to 10, "lat" to 15, "termaj" to 10), type = ExType.STRETCH, uni = true),
+        ex("seed_st_wrist", "Wrist flexor stretch", "Arm straight in front, palm up; pull the fingers back with the other hand. Hold each side.",
+            mapOf("fcr" to 25, "fcu" to 20, "fds" to 20, "palm" to 10, "bic" to 15, "brach" to 10), type = ExType.STRETCH, uni = true),
+        ex("seed_st_childs_pose", "Child's pose", "Kneel, sit back on the heels and reach the arms forward on the floor; let the back round and relax. Hold 30–60 s.",
+            mapOf("lat" to 35, "erec" to 30, "termaj" to 10, "trapl" to 10, "gmax" to 10, "rhomb" to 5), type = ExType.STRETCH),
+        ex("seed_st_side_bend", "Standing side bend", "Reach one arm overhead and lean to the other side, hips still. Stretches the lats and obliques. Hold each side.",
+            mapOf("lat" to 40, "eobl" to 20, "iobl" to 15, "termaj" to 10, "erec" to 10, "serr" to 5), type = ExType.STRETCH, uni = true),
+        ex("seed_st_cobra", "Cobra stretch", "Lying face down, push the chest up with the arms, hips on the floor; look ahead. Stretches the abs.",
+            mapOf("rect" to 45, "eobl" to 15, "iobl" to 15, "pecs" to 10, "rf" to 5, "dela" to 10), type = ExType.STRETCH),
+        ex("seed_st_neck", "Neck side stretch", "Tilt the ear toward the shoulder and let the hand rest on the head, the other shoulder down. Gentle. Hold each side.",
+            mapOf("trapu" to 30, "scal" to 25, "levs" to 20, "scm" to 15, "splc" to 10), type = ExType.STRETCH, uni = true),
+        ex("seed_st_quad", "Standing quad stretch", "Standing on one leg, pull the other heel to the glute, knees together, hips forward. Hold each side.",
+            mapOf("rf" to 35, "vl" to 20, "vm" to 15, "vi" to 15, "tfl" to 10, "sart" to 5), type = ExType.STRETCH, uni = true),
+        ex("seed_st_forward_fold", "Seated forward fold", "Sit with straight legs and fold forward from the hips toward the toes, back long. Hold 30–60 s.",
+            mapOf("bf" to 25, "st" to 20, "sm" to 20, "erec" to 15, "gasm" to 10, "gasl" to 5, "gmax" to 5), type = ExType.STRETCH),
+        ex("seed_st_calf", "Calf stretch", "Hands on a wall, one leg back straight with the heel down; lean in until the calf stretches. Hold each side.",
+            mapOf("gasm" to 35, "gasl" to 30, "sol" to 30, "pl" to 5), type = ExType.STRETCH, uni = true),
+        ex("seed_st_figure_four", "Figure-four glute stretch", "On the back, cross one ankle over the other knee and pull that thigh in. Hold each side.",
+            mapOf("gmax" to 40, "gmed" to 25, "tfl" to 10, "erec" to 10, "bf" to 10, "pect" to 5), type = ExType.STRETCH, uni = true),
+        ex("seed_st_butterfly", "Butterfly stretch", "Sit with the soles together, knees out; lean forward slightly and let the knees drop. Stretches the adductors.",
+            mapOf("addl" to 35, "addm" to 35, "grac" to 15, "pect" to 10, "sart" to 5), type = ExType.STRETCH),
     )
 
     /** starter exercises added with data version 3 */
@@ -124,13 +151,16 @@ object Seed {
 
     /** starter exercises added with data version 4: the warm-ups */
     private val addedIn4 = exercises.filter { it.type == ExType.WARMUP }.map { it.id }.toSet()
+    /** starter exercises added with data version 5: the stretches */
+    private val addedIn5 = exercises.filter { it.type == ExType.STRETCH }.map { it.id }.toSet()
 
     /**
      * Data saved before a version gets the starter exercises added since, once: those the user has neither
      * (same id) nor made themselves (same name). Deleted ones are not brought back later.
      */
     fun withNewStarters(list: List<Exercise>, fromVersion: Int): List<Exercise> {
-        val added = (if (fromVersion < 3) addedIn3 else emptySet()) + (if (fromVersion < 4) addedIn4 else emptySet())
+        val added = (if (fromVersion < 3) addedIn3 else emptySet()) + (if (fromVersion < 4) addedIn4 else emptySet()) +
+            (if (fromVersion < 5) addedIn5 else emptySet())
         if (added.isEmpty()) return list
         val names = list.map { it.name.trim().lowercase() }.toSet(); val ids = list.map { it.id }.toSet()
         return list + exercises.filter { it.id in added && it.id !in ids && it.name.lowercase() !in names }

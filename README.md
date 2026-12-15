@@ -38,7 +38,7 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 
 ## Model in short
 
-- **Strain** of a set = reps × weight × muscle share, or, for exercises with a movement (Settings → Strain from movements, on by default), the work the movement does split between the muscles (see "Strain from movements" below). Bodyweight sets (0 kg) use 60 % of the latest body mass. Cardio = minutes × intensity × 3. Warm-ups count 20 % of the same work as a lift. Unilateral sides are averaged.
+- **Strain** of a set = reps × weight × muscle share, or, for exercises with a movement (Settings → Strain from movements, on by default), the work the movement does split between the muscles (see "Strain from movements" below). Bodyweight sets (0 kg) use 60 % of the latest body mass. Cardio = minutes × intensity × 3. Warm-ups count 20 % of the same work as a lift; a stretch's second counts 1 % of a rep. Unilateral sides are averaged.
 - **Ratio** = session strain ÷ the muscle's ideal strain. The first "Yes, I reached failure" sets the ideal to that session's strain. Until then the ideal is only an estimate and the app never reports an overload.
 - **Levels:** Grey (no data), Red (< 60 % of the band, or untrained for more than 14 days), Yellow, Green, Blue (in the 100–120 % band, with a warning near the top), Purple (above the band, resting, or injured).
 - **Overload:** 7 days of rest. The band then starts at 80 % and recovers to 100 % over 21 days.
@@ -177,6 +177,16 @@ neck rolls (neck), wrist rolls and arm pumps (arms), leg swings, hip opener, air
 calf raises (legs). Data from before version 4 gets them once. In the routine editor, "+ Add warm-ups" puts up to two
 per muscle group the routine works at its start, those covering the worked muscles best (`engine/Warmups.kt`).
 The Exercises tab can be filtered by type.
+
+## Stretches
+
+A fourth type, held after the work. A stretch's "reps" are the seconds held (30 s by default, in steps of 5); during a
+workout a countdown finishes the set by itself, with a "stop and save" button. Stretches barely count as strain,
+are not work sets, keep their plan and rest 15 s. Starter stretches with animations (ease in, hold, ease out) cover
+every muscle group: doorway chest stretch, cross-body shoulder, overhead triceps, wrist flexors, child's pose,
+standing side bend, cobra, neck side stretch, standing quad, seated forward fold, calf, figure-four glute and
+butterfly. Data from before version 5 gets them once. "+ Add stretches" in the routine editor puts those that fit
+the routine's muscles at its end.
 
 ## Feedback
 

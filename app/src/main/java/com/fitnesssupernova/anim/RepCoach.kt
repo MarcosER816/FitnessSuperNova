@@ -51,7 +51,8 @@ object RepCoach {
             val d = m.moveTime(i) * k
             val change = total((i + 1) % n) - total(i)
             val kind = when {
-                idx.isEmpty() || kotlin.math.abs(change) < 1e-3 -> Kind.MOVE
+                // a stretch eases into the hold and back: no lifting or lowering against a load
+                ex.type == ExType.STRETCH || idx.isEmpty() || kotlin.math.abs(change) < 1e-3 -> Kind.MOVE
                 change > 0 -> Kind.LIFT // the length model grows as a muscle contracts
                 else -> Kind.LOWER
             }
