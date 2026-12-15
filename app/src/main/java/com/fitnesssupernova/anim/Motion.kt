@@ -8,8 +8,10 @@ import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.data.Rig
 import com.fitnesssupernova.data.SUPPORT_DIP
 import com.fitnesssupernova.data.SUPPORT_FEET
+import com.fitnesssupernova.data.SUPPORT_FLOOR
 import com.fitnesssupernova.data.SUPPORT_HANG
 import com.fitnesssupernova.data.SUPPORT_KNEES
+import com.fitnesssupernova.data.SUPPORT_SEAT
 import com.fitnesssupernova.data.SUPPORT_UPPER_BACK
 import com.fitnesssupernova.engine.Engine
 import java.io.File
@@ -139,6 +141,7 @@ object Baker {
         m.support == SUPPORT_FEET && def["body"] == null -> Stage.flatFeet(Stage.balance(ms), angles)
         m.support == SUPPORT_KNEES && def["body"] == null -> Stage.kneel(ms)
         m.support == SUPPORT_UPPER_BACK -> Stage.flatFeet(Stage.upperBack(ms, rig), angles)
+        m.support == SUPPORT_FLOOR -> Stage.settle(Stage.tilt(ms, def))
         else -> Stage.tilt(ms, def)
     }
 
@@ -162,7 +165,9 @@ object Baker {
             SUPPORT_DIP -> Stage.barHeight(tilted, Stage.DIP_MIN)
             else -> rig.barMin
         }
-        val placed = tilted.map { Stage.place(it, m.support, barY, rig) }
+        // on a bike the saddle is as high as the pedalling feet need
+        val seatRig = if (m.support == SUPPORT_SEAT && "bike" in m.props) rig.copy(seatTop = Stage.saddleHeight(tilted, rig.seatTop)) else rig
+        val placed = tilted.map { Stage.place(it, m.support, barY, seatRig) }
         return Frames(dt, placed, posed.map { Poser.lengths(it.angles) }, barY, defs, posed.map { it.angles })
     }
 

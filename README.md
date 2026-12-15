@@ -87,7 +87,8 @@ While baking, the body is also put in the room:
 - **Body position:** standing movements lean about the ankles to keep the centre of mass over the feet (a hip
   hinge pushes the hips back), feet on the floor stay flat unless the ankle points the toes (calf raise).
   Other supports: lying on a bench, seated, on the floor (tilt the whole body with the "body" key: 90 = face down,
-  -90 = on the back), kneeling (the shins lie on the mat and the knees stay put, as in a cable crunch),
+  -90 = on the back; on the floor the body then settles like a solid object, tipping toward its centre of mass
+  until it rests on two or three points, so a plank or side plank never floats on one point), kneeling (the shins lie on the mat and the knees stay put, as in a cable crunch),
   hanging from a bar (the hands stay on the bar, so the body rises in a pull-up), on dip bars (the hands press
   on two parallel bars), or the upper back on a bench with the feet on the floor (hip thrust: the body is turned
   so the shoulder blades rest on the bench).
@@ -102,7 +103,8 @@ While baking, the body is also put in the room:
   pull-up bar, a low cable (pulley at shin height) or a high cable (pulley overhead) with a handle between the
   hands, a middle cable (chest height), two-pulley crossovers, a one-hand cable, a kettlebell (or one dumbbell in
   both hands), a barbell on the hips, dip bars, and machines: leg press, leg extension, leg curl and machine
-  handles (chest press, pec deck, machine shoulder press). Hand-held parts, pads and cables follow the body frame by frame.
+  handles (chest press, pec deck, machine shoulder press), and a stationary bike (saddle raised until the feet clear
+  the floor, cranks following the feet, handlebar at the hands). Hand-held parts, pads and cables follow the body frame by frame.
 - **Where the weight pulls:** free weights resist upward, cables toward their pulley, machines along the way their
   pad, platform or handles move from pose 1 to pose 2; the one-hand cable's pulley is put where the cable points at
   the start of the rep. The strain model (below) uses the same loads.

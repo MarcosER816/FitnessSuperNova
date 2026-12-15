@@ -26,10 +26,10 @@ object Props {
         "crossover_low" to "Two low cables", "crossover_high" to "Two high cables",
         "cable_mid" to "Middle cable (chest)", "cable_one" to "One-hand cable (left)", "kettlebell" to "Kettlebell / one weight in both hands",
         "barbell_hips" to "Barbell on the hips", "dip_bars" to "Dip bars", "leg_press" to "Leg press", "leg_extension" to "Leg extension machine",
-        "leg_curl" to "Leg curl machine", "machine_handles" to "Machine handles",
+        "leg_curl" to "Leg curl machine", "machine_handles" to "Machine handles", "bike" to "Bike",
     )
     private val bothHands = listOf("barbell", "barbell_back", "barbell_hips", "dumbbells", "bar", "cable_low", "cable_high", "cable_mid",
-        "crossover_low", "crossover_high", "kettlebell", "dip_bars", "machine_handles")
+        "crossover_low", "crossover_high", "kettlebell", "dip_bars", "machine_handles", "bike")
     /** props that carry the logged weight */
     val loadProps = setOf("barbell", "barbell_back", "barbell_hips", "dumbbells", "dumbbell", "kettlebell", "cable_low", "cable_high", "cable_mid",
         "crossover_low", "crossover_high", "cable_one", "leg_press", "leg_extension", "leg_curl", "machine_handles")
@@ -157,6 +157,7 @@ object Props {
                 }
             }
             "leg_press" -> legPress(out, m, frames, i2)
+            "bike" -> bike(out, frames, gl, gr)
             "leg_extension", "leg_curl" -> legPad(out, frames, i2)
             "machine_handles" -> {
                 val piv = listOf("L", "R").map { s ->
@@ -339,6 +340,39 @@ object Props {
             f.cyl(PAD, c, doubleArrayOf(1.0, 0.0, 0.0), .5, .045)
             f.cylBetween(FRAME, pivot, doubleArrayOf(-.3, c[1], c[2]), .025)
             f.box(FRAME, doubleArrayOf(-.3, pivot[1] / 2, pivot[2]), .06, pivot[1], .06)
+        }
+    }
+
+    /**
+     * A stationary bike: the saddle under the hips, cranks turning about the middle of the feet's path,
+     * a flywheel, and the handlebar where the hands are.
+     */
+    private fun bike(out: List<Frame>, frames: List<Array<DoubleArray>>, gl: List<DoubleArray>, gr: List<DoubleArray>) {
+        val n = frames.size
+        val fl = frames.map { Stage.pt(it, foot("L")) }; val fr = frames.map { Stage.pt(it, foot("R")) }
+        val c = doubleArrayOf(0.0, (fl + fr).sumOf { it[1] } / (2 * n), (fl + fr).sumOf { it[2] } / (2 * n))
+        val f0 = frames[0]
+        val seatPts = Stage.points.filter { it.kind == Stage.SEAT }
+        val saddleY = seatPts.minOf { Stage.pt(f0, it)[1] - it.r }
+        val pv = Stage.pt(f0, Stage.points[0])
+        val saddle = doubleArrayOf(pv[0], saddleY - .03, pv[2])
+        val hand = DoubleArray(3) { a -> (0 until n).sumOf { gl[it][a] + gr[it][a] } / (2 * n) }
+        val fz = maxOf(hand[2], c[2] + .25)
+        val x = doubleArrayOf(1.0, 0.0, 0.0)
+        out.forEachIndexed { i, f ->
+            f.box(PAD, saddle, .16, .06, .26)
+            f.cylBetween(FRAME, doubleArrayOf(saddle[0], saddle[1] - .03, saddle[2]), c, .02)
+            f.cylBetween(FRAME, c, doubleArrayOf(0.0, hand[1] - .04, fz), .02)
+            f.cyl(STEEL, doubleArrayOf(0.0, hand[1], hand[2]), x, .48, .014)
+            f.cylBetween(FRAME, doubleArrayOf(0.0, hand[1] - .04, fz), doubleArrayOf(0.0, hand[1], hand[2]), .016)
+            f.cylBetween(FRAME, doubleArrayOf(0.0, .04, fz + .05), doubleArrayOf(0.0, hand[1] - .04, fz), .025)
+            f.cyl(PLATE, doubleArrayOf(0.0, c[1] + .05, (c[2] + fz) / 2 + .05), x, .05, .22)
+            f.box(FRAME, doubleArrayOf(0.0, .03, (saddle[2] + fz) / 2), .5, .06, kotlin.math.abs(fz - saddle[2]) + .5)
+            f.cyl(STEEL, c, x, .06, .09)
+            for (q in listOf(fl[i], fr[i])) {
+                f.cylBetween(STEEL, doubleArrayOf(q[0] * .6, c[1], c[2]), doubleArrayOf(q[0] * .6, q[1] - .02, q[2]), .012)
+                f.box(RUBBER, doubleArrayOf(q[0], q[1] - .03, q[2]), .1, .02, .1)
+            }
         }
     }
 

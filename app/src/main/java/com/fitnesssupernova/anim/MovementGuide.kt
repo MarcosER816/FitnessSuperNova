@@ -31,7 +31,7 @@ object MovementGuide {
         SUPPORT_FEET to "standing (default). The app keeps the body balanced over the feet by itself: bend the hips and the chest goes forward while the hips go back. Feet on the floor stay flat; ankle x > 0 lifts the heels. Do not use \"body\" when standing.",
         SUPPORT_BENCH to "on a bench pad, set by \"body\" x: -90 = lying flat on the back (bench press), 90 = face down (lying leg curl); -45 = incline bench (incline press, leg press), 0 = upright with a back rest (seated shoulder press), -105 = decline. Flat: the back rests on the pad (45 cm); at an angle the hips sit on the seat (bend hip x ~90 for upright, ~45 for incline) and the back pad follows the trunk. Add the \"bench\" prop to draw it.",
         SUPPORT_SEAT to "sitting on a seat (seat top 50 cm): bend hip x ~90 and knee x ~90. Add the \"bench\" prop to draw the seat.",
-        SUPPORT_FLOOR to "on the floor: the lowest part of the body rests on it (push-up, plank, crunch). Tilt the body with \"body\": 90 = face down, -90 = on the back; a push-up is about body x 70-85.",
+        SUPPORT_FLOOR to "on the floor (push-up, plank, side plank, crunch). Tilt the body with \"body\": 90 = face down, -90 = on the back; a push-up is about body x 70-85. The app then lets the body settle like a solid object: it tips toward its centre of mass until it rests on two or three points (hands or forearms and toes), so the tilt needs to be only roughly right.",
         SUPPORT_KNEES to "kneeling: the shins lie on the floor and stay there, the knees on one spot. Bend the knees ~90 (knee x 90-100) and point the toes back (ankle x ~40); bending the hips (hip x) and the back (waist x, chest x) then brings the trunk forward and down, as in a cable crunch. Do not use \"body\".",
         SUPPORT_DIP to "dips: the hands press down on two parallel bars at the sides of the hips, arms holding the body up; bending the elbows lowers the body between the bars. Start with the arms straight down (elbow x ~5, elbow y 90 so the palms face in), bend the knees (knee x ~60) so the feet stay off the floor, lean forward a little (waist x 10-20). Add the \"dip_bars\" prop.",
         SUPPORT_UPPER_BACK to "upper back on the edge of a bench, feet flat on the floor (hip thrust, bench glute bridge): the app turns the body so the shoulder blades rest on the bench. Pose only the legs: bottom = hip x ~80, knee x ~110; top = hip x ~0, knee x ~90 (thighs and trunk in one line). Do not use \"body\". Add the \"bench\" prop and usually \"barbell_hips\".",
@@ -58,6 +58,7 @@ object MovementGuide {
         "leg_press" to "a leg press: the feet push a platform on rails. Sit with support bench and \"body\" x -45 (back on the pad); pose 1 = knees bent (hip x ~110, knee x ~100), pose 2 = legs pushed out (knee x ~10). The platform follows the feet; the weight resists the way they move.",
         "leg_extension" to "a pad on the front of the lower shins (support seat or bench at 0, hip x ~90; pose 1 knee x ~90, pose 2 knee x ~5)",
         "leg_curl" to "a pad behind the lower shins: lying (support bench, body x 90) or seated (support seat). Pose 1 legs straight, pose 2 knee x ~110",
+        "bike" to "a bike (road or stationary): support seat; the saddle is set so the feet clear the floor, the cranks follow the feet and the handlebar goes to the hands. Use 4 poses for one pedal turn",
         "machine_handles" to "a machine's handles in the hands, on levers (chest press, pec deck, machine shoulder press, rear delt machine): the weight resists the way the hands move from pose 1 to pose 2",
     )
 
@@ -84,7 +85,7 @@ object MovementGuide {
             append("- $k${if (k in SIDED) " (L/R)" else ""}: ")
             appendLine(jt.dofs.joinToString("; ") { "${it.axis} ${it.label} ${it.min.roundToInt()}..${it.max.roundToInt()}" })
         }
-        appendLine("- body: x tilts the whole body forward (90 = face down, -90 = lying on the back, -120..120), z rolls it onto a side. Only with support bench, floor or seat.")
+        appendLine("- body: x tilts the whole body forward (90 = face down, -90 = lying on the back, -120..120), z rolls it onto a side (z > 0 = left side down, e.g. a side plank on the left forearm is z ~75 with shoulderL z ~85, elbowL x ~90). Only with support bench, floor or seat.")
         appendLine()
         appendLine("Supports:")
         supports.forEach { (k, v) -> appendLine("- $k: $v") }

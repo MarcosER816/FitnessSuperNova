@@ -1,1 +1,1 @@
-{"keys":[{"body":{"z":70},"shoulderR":{"z":80},"elbowR":{"x":90}}],"support":"floor","props":["mat"],"viewYaw":0}
+{"keys":[{"body":{"z":75},"shoulderL":{"z":85},"elbowL":{"x":90},"shoulderR":{"z":10}}],"support":"floor","props":["mat"],"viewYaw":0}

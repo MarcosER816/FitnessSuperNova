@@ -44,6 +44,9 @@ object Presets {
         "Plank" to mv(2f,
             pose("body" to j("x" to 78f), "shoulder" to j("x" to 55f), "elbow" to j("x" to 90f), "ankle" to j("x" to 32f)),
             support = SUPPORT_FLOOR, props = listOf("mat"), yaw = SIDE),
+        "Side plank" to mv(2f,
+            pose("body" to j("z" to 75f), "shoulderL" to j("z" to 85f), "elbowL" to j("x" to 90f), "shoulderR" to j("z" to 10f)),
+            support = SUPPORT_FLOOR, props = listOf("mat"), yaw = 0f),
         "Shoulder press" to mv(2.6f,
             pose("shoulder" to j("x" to 70f, "z" to 30f), "elbow" to j("x" to 125f, "y" to 0f)),
             pose("shoulder" to j("x" to 165f, "z" to 18f), "elbow" to j("x" to 5f, "y" to 0f)),
@@ -199,7 +202,7 @@ object Presets {
             pose("hipL" to j("x" to 75f), "kneeL" to j("x" to 70f), "hipR" to j("x" to 75f), "kneeR" to j("x" to 110f), "waist" to j("x" to 35f), "shoulder" to j("x" to 70f), "elbow" to j("x" to 20f)),
             pose("hipL" to j("x" to 55f), "kneeL" to j("x" to 60f), "hipR" to j("x" to 95f), "kneeR" to j("x" to 120f), "waist" to j("x" to 35f), "shoulder" to j("x" to 70f), "elbow" to j("x" to 20f)),
             pose("hipL" to j("x" to 75f), "kneeL" to j("x" to 110f), "hipR" to j("x" to 75f), "kneeR" to j("x" to 70f), "waist" to j("x" to 35f), "shoulder" to j("x" to 70f), "elbow" to j("x" to 20f)),
-            support = SUPPORT_SEAT, props = listOf("bench"), yaw = SIDE),
+            support = SUPPORT_SEAT, props = listOf("bike"), yaw = SIDE),
         "Hold (still)" to mv(2f, pose()),
     ).mapValuesTo(linkedMapOf()) { (name, m) -> m.copy(preset = name) }
 

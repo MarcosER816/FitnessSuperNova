@@ -154,6 +154,23 @@ class MotionTest {
         assertTrue(pu.toList().toString(), pu[0] < 0.1 && pu[1] < .6)
     }
 
+    @Test fun floorBodiesRestOnSeveralPoints() {
+        // a plank rests on forearms and toes, a side plank on the forearm and feet: nothing hangs off one point
+        for (name in listOf("Plank", "Side plank", "Push-up")) {
+            val ms = Baker.frames(Presets.all.getValue(name)).placed[0]
+            val touching = Stage.points.filter { Stage.pt(ms, it)[1] - it.r < .03 }.map { Stage.pt(ms, it) }
+            val spread = touching.maxOf { a -> touching.maxOf { b -> kotlin.math.hypot(a[0] - b[0], a[2] - b[2]) } }
+            assertTrue("$name spread $spread", spread > .8)
+        }
+    }
+
+    @Test fun bikeSaddleKeepsTheFeetOffTheFloor() {
+        val m = Presets.all.getValue("Cycling")
+        val fr = Baker.frames(m)
+        for (ms in fr.placed) assertTrue(Stage.lowestAll(ms) > .08)
+        assertTrue(Baker.bake(m, emptyMap()).grip.all { it > 0f })
+    }
+
     @Test fun barbellAndCableHandsGrip() {
         assertTrue(Baker.bake(Presets.all.getValue("Bench press"), emptyMap()).grip.all { it > 0f })
         assertTrue(Baker.bake(Presets.all.getValue("Triceps pushdown"), emptyMap()).grip.all { it > 0f })

@@ -22,7 +22,7 @@ class MovementStrainTest {
         assertTrue(split("Biceps curl", 15.0).sum("bic", "brach", "brad") >= 80)
         assertTrue(split("Triceps pushdown", 30.0).sum("trilong", "trilat", "trimed", "anc") >= 70)
         assertTrue(split("Calf raise", 40.0).sum("gasl", "gasm", "sol") >= 50)
-        assertTrue(split("Crunch", 0.0).sum("rect", "eobl", "iobl") >= 90)
+        assertTrue(split("Crunch", 0.0).sum("rect", "eobl", "iobl", "scm") >= 90) // the neck flexes too
         assertEquals("dell", split("Lateral raise", 10.0).keys.first())
         split("Squat", 100.0).let { assertTrue(it.toString(), it.sum("vl", "vi", "vm", "rf") >= 35 && it.sum("gmax") >= 15) }
         split("Deadlift", 140.0).let { assertTrue(it.toString(), it.sum("gmax", "st", "bf", "sm") >= 60) }

@@ -200,6 +200,91 @@ object Stage {
         return Array(ms.size) { Poser.mul(r, ms[it]) }
     }
 
+    /** what can touch the floor: the surface points and the palms */
+    private val contacts: List<Pt> by lazy { points + listOf("L", "R").map { Pt(b("wrist$it"), gripRest(it), .03, LIMB) } }
+
+    private fun apD(m: DoubleArray, v: DoubleArray) = doubleArrayOf(
+        m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14])
+
+    /**
+     * On the floor: lets the body settle like a rigid object. It rests on its lowest point and tips toward its centre of
+     * mass until a second point touches (a plank's elbows and toes), then about the line between them until a third
+     * does (a side plank's forearm, foot and other foot), so a body tilted a few degrees off neither floats on one
+     * point nor sinks into the floor. Each tip is at most [maxTip] degrees; the pose itself is unchanged.
+     */
+    fun settle(ms: Array<DoubleArray>, maxTip: Double = 40.0): Array<DoubleArray> {
+        var cur = ms
+        val pinned = ArrayList<DoubleArray>()
+        repeat(2) {
+            val c = contacts.map { pt(cur, it) }
+            val bottom = { i: Int, q: DoubleArray -> q[1] - contacts[i].r }
+            var w = 0.0; val com = DoubleArray(3)
+            for (p in points) { val q = pt(cur, p); val k = weight(p); w += k; for (a in 0 until 3) com[a] += k * q[a] }
+            for (a in 0 until 3) com[a] /= w
+            if (pinned.isEmpty()) {
+                val i = c.indices.minBy { bottom(it, c[it]) }
+                val low = bottom(i, c[i])
+                pinned += doubleArrayOf(c[i][0], low, c[i][2])
+                // already resting on points far apart (within 3 cm of the floor): start from the two farthest
+                val far = c.indices.filter { bottom(it, c[it]) - low < .03 }
+                    .maxByOrNull { kotlin.math.hypot(c[it][0] - c[i][0], c[it][2] - c[i][2]) }
+                if (far != null && kotlin.math.hypot(c[far][0] - c[i][0], c[far][2] - c[i][2]) > .15) {
+                    pinned += doubleArrayOf(c[far][0], low, c[far][2])
+                    // ... and a third point on the centre of mass's side: it already stands
+                    val e = doubleArrayOf(c[far][0] - c[i][0], c[far][2] - c[i][2]); val el = kotlin.math.hypot(e[0], e[1])
+                    fun across(q: DoubleArray) = ((q[0] - c[i][0]) * -e[1] + (q[2] - c[i][2]) * e[0]) / el
+                    val comSide = across(com)
+                    if (kotlin.math.abs(comSide) < .03 || c.indices.any { bottom(it, c[it]) - low < .03 && across(c[it]) * comSide > 0 && kotlin.math.abs(across(c[it])) >= kotlin.math.abs(comSide) }) return cur
+                }
+            }
+            // the axis to tip about: through the one contact, across the way to the centre of mass,
+            // or along the line of two contacts
+            val p0 = pinned[0]
+            val axis: DoubleArray; val side: DoubleArray
+            if (pinned.size == 1) {
+                val d = doubleArrayOf(com[0] - p0[0], 0.0, com[2] - p0[2]); val l = kotlin.math.hypot(d[0], d[2])
+                if (l < .02) return cur
+                side = doubleArrayOf(d[0] / l, 0.0, d[2] / l)
+                axis = doubleArrayOf(side[2], 0.0, -side[0])
+            } else {
+                val e = doubleArrayOf(pinned[1][0] - p0[0], 0.0, pinned[1][2] - p0[2]); val l = kotlin.math.hypot(e[0], e[2])
+                if (l < .05) return cur
+                axis = doubleArrayOf(e[0] / l, 0.0, e[2] / l)
+                val n = doubleArrayOf(-axis[2], 0.0, axis[0])
+                val off = (com[0] - p0[0]) * n[0] + (com[2] - p0[2]) * n[2]
+                if (kotlin.math.abs(off) < .03) return cur
+                side = if (off > 0) n else doubleArrayOf(-n[0], 0.0, -n[2])
+            }
+            fun rot(a: Double): DoubleArray {
+                val r = Poser.mAx(axis[0], axis[1], axis[2], a)
+                return Poser.mul(Poser.mul(Poser.mT(p0[0], p0[1], p0[2]), r), Poser.mT(-p0[0], -p0[1], -p0[2]))
+            }
+            // the sign that takes the centre of mass down
+            val sgn = if (apD(rot(.01), com)[1] < com[1]) 1.0 else -1.0
+            fun far(q: DoubleArray): Boolean {
+                val v = doubleArrayOf(q[0] - p0[0], 0.0, q[2] - p0[2])
+                if (pinned.size == 1) return kotlin.math.hypot(v[0], v[2]) > .15
+                val along = v[0] * axis[0] + v[2] * axis[2]
+                return kotlin.math.hypot(v[0] - along * axis[0], v[2] - along * axis[2]) > .15
+            }
+            var hit = -1; var ang = 0.0
+            var step = 0
+            while (step < (maxTip * 2).toInt()) {
+                step++
+                ang = sgn * step * PI / 360
+                val r = rot(ang)
+                hit = c.indices.filter { far(c[it]) }.firstOrNull { bottom(it, apD(r, c[it])) <= p0[1] } ?: -1
+                if (hit >= 0) break
+            }
+            if (hit < 0) return cur
+            val r = rot(ang)
+            cur = Array(cur.size) { Poser.mul(r, cur[it]) }
+            val q = apD(r, c[hit])
+            pinned += doubleArrayOf(q[0], q[1] - contacts[hit].r, q[2])
+        }
+        return cur
+    }
+
     /** lowest surface point of the given kinds */
     private fun lowest(ms: Array<DoubleArray>, kinds: Int) =
         points.filter { it.kind and kinds != 0 }.minOf { pt(ms, it)[1] - it.r }
@@ -211,7 +296,7 @@ object Stage {
     fun place(ms: Array<DoubleArray>, support: String, barY: Double = BAR_MIN, rig: Rig = Rig()): Array<DoubleArray> {
         var dx = 0.0; var dz = 0.0
         val dy = when (support) {
-            SUPPORT_FLOOR -> -lowest(ms, TORSO or SEAT or FOOT or LIMB)
+            SUPPORT_FLOOR -> -minOf(lowest(ms, TORSO or SEAT or FOOT or LIMB), contacts.takeLast(2).minOf { pt(ms, it)[1] - it.r })
             // flat: the back on the pad; inclined, upright or declined: the hips on the seat, the back against its pad
             SUPPORT_BENCH -> if (kotlin.math.abs(trunkIncline(ms)) < FLAT_BENCH) rig.benchTop - lowest(ms, TORSO) else rig.benchTop - lowest(ms, SEAT)
             SUPPORT_UPPER_BACK -> {
@@ -246,6 +331,10 @@ object Stage {
         }
         return need
     }
+
+    /** A bike saddle height that keeps the feet 12 cm off the floor (above the cranks) in every frame. */
+    fun saddleHeight(frames: List<Array<DoubleArray>>, min: Double): Double =
+        maxOf(min, frames.maxOf { ms -> lowest(ms, SEAT) - lowest(ms, FOOT) } + .12)
 
     fun lowestAll(ms: Array<DoubleArray>) = lowest(ms, TORSO or SEAT or FOOT or LIMB)
 
