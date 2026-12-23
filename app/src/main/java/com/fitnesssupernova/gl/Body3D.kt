@@ -311,9 +311,10 @@ object Avatar {
         return try {
             val headers = mapOf("Cache-Control" to "no-cache")
             if (path == "body.bin") {
-                // the built body (geometry of muscles, fat and skin), kept zipped
-                WebResourceResponse("application/octet-stream", null, 200, "OK", headers,
-                    GZIPInputStream(ctx.assets.open("avatar/body.bin.gz"), 1 shl 16))
+                // the built body (geometry of muscles, fat and skin): the build unzips body.bin.gz into the APK as body.bin
+                val data = runCatching { ctx.assets.open("avatar/body.bin") }.getOrNull()
+                    ?: GZIPInputStream(ctx.assets.open("avatar/body.bin.gz"), 1 shl 16)
+                WebResourceResponse("application/octet-stream", null, 200, "OK", headers, data)
             } else {
                 val type = when (path.substringAfterLast('.')) {
                     "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "json" -> "application/json"

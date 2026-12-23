@@ -125,7 +125,7 @@ fun ProgressHome() {
             }
             Dim(
                 if (focus == null) "Drag to rotate · pinch to zoom · tap a muscle group" else "${focus.label}: tap a muscle for details",
-                Modifier.align(Alignment.BottomCenter).padding(10.dp),
+                Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = 52.dp),
             )
         }
         Legend()
