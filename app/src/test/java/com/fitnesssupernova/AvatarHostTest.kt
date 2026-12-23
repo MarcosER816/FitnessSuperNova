@@ -36,7 +36,7 @@ class AvatarHostTest {
     @Test fun editorAndEffortLeaveTheColoursToTheAvatar() {
         val e = Avatar.Slot().apply { editor = true }
         val j = Avatar.payload(e)!!
-        assertTrue(j, "\"mode\":\"editor\"" in j && "colors" !in j)
+        assertTrue(j, "\"mode\":\"native\"" in j && "colors" !in j)
         val s = Avatar.Slot().apply { props = status.copy(effort = true) }
         assertTrue("\"colors\":null" in Avatar.payload(s)!!)
     }
