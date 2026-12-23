@@ -168,7 +168,7 @@ fun SettingsHome() {
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
             }
         }
-        NavRow(Icons.Filled.Person, "My avatar", if (prefs.avatar == null) "Shape the 3D body: sex, height, proportions, muscle, fat and look" else "Your own body, shown in every 3D view", 3) { app.nav.push(Route.Avatar()) }
+        NavRow(Icons.Filled.Person, "My avatar", if (prefs.avatar == null) "Shape the 3D body: sex, height, proportions, muscle, fat and skin" else "Your own body, shown in every 3D view", 3) { app.nav.push(Route.Avatar()) }
         NavRow(Icons.Filled.CalendarMonth, "Weekly routine", "Plan each day and check recovery conflicts", 3) { app.nav.push(Route.WeeklyPlan()) }
         NavRow(Icons.Filled.Healing, "Injuries", "Mark injured muscles on the body", 4) { app.nav.push(Route.Injuries()) }
         NavRow(Icons.Filled.FitnessCenter, "My equipment",
@@ -368,7 +368,7 @@ fun AvatarScreen() {
     val app = LocalApp.current
     val d = appData()
     Screen("My avatar", onBack = { app.nav.pop() }, scroll = false) {
-        Dim("Build: sex, height, proportions, muscle per region, fat and where it sits. Look: skin, hair and fibers. Pose and Muscles let you try the body out: bend the joints, flex, hold dumbbells, see the effort. It is saved as you go.")
+        Dim("Build: sex, height, proportions, muscle per region, fat and where it sits. Look: skin tone and fibers. Pose and Muscles let you try the body out: bend the joints, flex, hold dumbbells, see the effort. It is saved as you go.")
         com.fitnesssupernova.gl.AvatarEditor(
             Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)),
             background = d.prefs.colors.background.toInt(),

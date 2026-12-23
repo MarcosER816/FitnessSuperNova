@@ -59,7 +59,7 @@ function lightVP(){const L=lightDir(),H=build.fr.height/180,c=[0,.95*H,0],r=1.28
 const eye=()=>[cam.tx+cam.dist*Math.sin(cam.az)*Math.cos(cam.el),cam.ty+cam.dist*Math.sin(cam.el),cam.tz+cam.dist*Math.cos(cam.az)*Math.cos(cam.el)];
 const FOV=30*RAD,NEAR=.1,FARZ=14,viewProj=()=>mul4(persp(FOV,cv.width/cv.height,NEAR,FARZ),look(eye(),[cam.tx,cam.ty,cam.tz],[0,1,0]));
 // meshes with two heads hold his first, then what is shared, then hers and her hair
-const hairOn=()=>opt.hair&&opt.layer=='skin';
+const hairOn=()=>false; // the app's avatars have no hair (the mesh is still built, never drawn)
 const drawPart=(o,p)=>{gl.bindVertexArray(o.va.get(p));let a=0,c=p==pDepth?o.nLow:o.n;if(o.rg){const[m,k,f,h]=o.rg;if(build.fem>.5){a=m;c=k+f+(h&&hairOn()?h:0)}else c=m+k}gl.drawElements(gl.TRIANGLES,c,gl.UNSIGNED_INT,a*4)};
 // a selected muscle shows through the skin, until it is flexed: then the skin closes, to show what the flex does to it
 const seeIn=()=>sel.size>0&&!ROWS.some(r=>sel.has(r.id)&&HOLD[r.i]>0);

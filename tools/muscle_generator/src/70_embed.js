@@ -24,7 +24,7 @@ function applySaved(s,first){if(!s||!s.b)return;const num=(v,a,b,d)=>typeof v=='
   build.fem=s.b.fem>.5?1:0;build.bust=num(s.b.bust,0,100,45);build.mass=num(s.b.mass,0,100,50);build.fat=num(s.b.fat,4,45,13);build.place=num(s.b.place,-100,100,0);
   for(const k in FRAME)build.fr[k]=num((s.b.fr||{})[k],FRAME[k][1],FRAME[k][2],FRAME[k][3]);for(const k in REG)build.reg[k]=num((s.b.reg||{})[k],-100,100,0);
   if(!EMB.on&&['muscle','fat','skin'].includes(s.layer))setLayer(s.layer);opt.tone=num(s.tone,0,1,.3);opt.hairC=num(s.hairC,0,1,.28);
-  opt.hair=s.bun===true;opt.breast=s.br!==false;opt.fib=s.fib!==false;opt.sh=s.sh!==false;for(const[id,k]of[['#tHair','hair'],['#tBr','breast'],['#tFib','fib'],['#tSh','sh']])press($(id),opt[k]);
+  opt.hair=false;opt.breast=s.br!==false;opt.fib=s.fib!==false;opt.sh=s.sh!==false;for(const[id,k]of[['#tHair','hair'],['#tBr','breast'],['#tFib','fib'],['#tSh','sh']])press($(id),opt[k]);
   bodyK=s.k||'';if(first)return;bt=null;applyBuild();markBody();syncBuild();SL.tone();showSex(build.fem);if(!userCam)fit();shDirty=dirty=true}
 const savedNow=()=>JSON.stringify({b:bt?bt.b:copyB(build),k:bodyK,layer:opt.layer,tone:opt.tone,bun:opt.hair,br:opt.breast,hairC:opt.hairC,fib:opt.fib,sh:opt.sh});
 
