@@ -109,6 +109,9 @@ body.embed .stage,body.embed #load{background:var(--embg,#0d0f14)}
 body.embed .top{justify-content:flex-end}body.embed:not(.show-layers) .top{display:none}body.embed:not(.show-views) .views{display:none}
 body.embed #vPose{display:none}
 #tHair,#s-hairC{display:none!important} /* no hair on the app's avatars */
+/* the editor's figure, with the app drawing the panel */
+body.native .app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}
+body.native aside,body.native .top h1{display:none!important}body.native .top{justify-content:flex-end}
 /* inside the app: the app's own look (its colours come from FSN.set({theme})) */
 body.fsn{--bg:#0d0f14;--card:#1b1d22;--up:#24262b;--line:#ffffff1f;--ink:#f1f3f8;--mut:#9aa3b2;--acc:#a855f7;--sel:#3b82f6;--accs:color-mix(in srgb,var(--acc) 28%,transparent);--sels:color-mix(in srgb,var(--sel) 24%,transparent);
   font-family:Roboto,system-ui,sans-serif;background:var(--bg)}

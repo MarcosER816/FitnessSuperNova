@@ -68,6 +68,32 @@ object Avatar {
         private set
     var error by mutableStateOf("")
         private set
+    /** the avatar editor's state while the app draws its panel (80_native.js: edState), and its muscle and joint lists */
+    var ed by mutableStateOf<JSONObject?>(null)
+        private set
+    var edCat by mutableStateOf<JSONObject?>(null)
+        private set
+
+    /** tests: shows the editor's panel with a state taken from the page (no WebView there) */
+    fun preview(state: String?, catalog: String?) {
+        ed = state?.let { JSONObject(it) }
+        edCat = catalog?.let { JSONObject(it) }
+    }
+
+    /** runs one of the editor's controls (FSN.ed): [arg] is a String, a number, a Map or null */
+    fun ed(cmd: String, arg: Any? = null) {
+        if (!ready) return
+        send("FSN.ed(${quote(cmd)},${jsonOf(arg)})", raw = true)
+    }
+
+    private fun jsonOf(v: Any?): String = when (v) {
+        null -> "null"
+        is String -> quote(v)
+        is Boolean -> v.toString()
+        is Number -> if (v.toDouble().isFinite()) v.toString() else "0"
+        is Map<*, *> -> v.entries.joinToString(",", "{", "}") { (k, x) -> quote(k.toString()) + ":" + jsonOf(x) }
+        else -> quote(v.toString())
+    }
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var web: AvatarWebView? = null
@@ -162,7 +188,7 @@ object Avatar {
         put("pickable", "true")
         s.theme?.let { put("theme", it) }
         if (s.editor) {
-            put("mode", "\"editor\"")
+            put("mode", "\"native\"")
             put("motion", "null")
         } else {
             put("mode", "\"embed\"")
@@ -226,10 +252,10 @@ object Avatar {
 
     private fun hex(c: Int) = "#%06x".format(c and 0xFFFFFF)
 
-    private fun send(json: String) {
+    private fun send(json: String, raw: Boolean = false) {
         val w = web ?: return
         if (!pageLoaded) return
-        w.evaluateJavascript("window.FSN&&FSN.set($json)", null)
+        w.evaluateJavascript(if (raw) "window.FSN&&$json" else "window.FSN&&FSN.set($json)", null)
     }
 
     private fun message(json: String) {
@@ -240,6 +266,8 @@ object Avatar {
                 known = load()
                 owner?.let { it.sent.clear(); it.shown = false; update(it) } ?: send("""{"paused":true}""")
             }
+            "ed" -> ed = o
+            "edcat" -> edCat = o
             "tap" -> {
                 val s = owner ?: return
                 val id = o.optString("id").takeIf { it.isNotEmpty() && it != "null" }

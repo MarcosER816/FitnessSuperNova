@@ -362,16 +362,3 @@ fun InjuriesScreen() {
     }
 }
 
-/** The user's own avatar: the 3D body's whole editor (build, pose, muscles, look); every 3D view in the app shows the result. */
-@Composable
-fun AvatarScreen() {
-    val app = LocalApp.current
-    val d = appData()
-    Screen("My avatar", onBack = { app.nav.pop() }, scroll = false) {
-        Dim("Build: sex, height, proportions, muscle per region, fat and where it sits. Look: skin tone and fibers. Pose and Muscles let you try the body out: bend the joints, flex, hold dumbbells, see the effort. It is saved as you go.")
-        com.fitnesssupernova.gl.AvatarEditor(
-            Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)),
-            colors = d.prefs.colors,
-        )
-    }
-}

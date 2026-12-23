@@ -115,7 +115,13 @@ class ScreensTest {
         nav.switchTab(Tab.SETTINGS); shot("09_settings")
         nav.push(Route.WeeklyPlan()); shot("10_weekly_plan"); nav.pop()
         nav.push(Route.Injuries()); shot("11_injuries"); nav.pop()
-        nav.push(Route.Avatar()); shot("11a_avatar"); nav.pop()
+        // the avatar editor's panel, with a state the avatar page reported (tools: see AvatarScreen)
+        val avatarState = org.json.JSONObject(javaClass.getResource("/avatar_editor_state.json")!!.readText())
+        rule.runOnIdle { com.fitnesssupernova.gl.Avatar.preview(avatarState.getJSONObject("ed").toString(), avatarState.getJSONObject("cat").toString()) }
+        nav.push(Route.Avatar()); shot("11a_avatar")
+        for (t in listOf("Pose", "Muscles", "Look")) { rule.onNodeWithText(t).performClick(); shot("11a_avatar_${t.lowercase()}") }
+        nav.pop()
+        rule.runOnIdle { com.fitnesssupernova.gl.Avatar.preview(null, null) }
         state.repo.upsertEquipment(com.fitnesssupernova.data.Equipment("eq_home", "Home rack bar", "barbell", mapOf("barIncluded" to 0.0)))
         state.repo.upsertEquipment(com.fitnesssupernova.data.Equipment("eq_gym", "Gym cable (2:1)", "cable", mapOf("ratio" to 2.0, "high" to 2.4)))
         nav.push(Route.EquipmentList()); shot("11b_equipment"); nav.pop()

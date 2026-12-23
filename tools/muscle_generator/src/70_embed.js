@@ -1,6 +1,7 @@
 /* ---------- inside the app: what the app can ask of the page, and what the page tells it ----------
    The app calls FSN.set({...}) with any of:
-     mode       'embed' (just the figure) or 'editor' (the whole generator, to shape one's own avatar)
+     mode       'embed' (just the figure), 'editor' (the whole generator, to shape one's own avatar) or 'native' (the editor's
+                figure, with the app drawing its panel: see 80_native.js)
      avatar     the saved body and look, as kept below (also read once at start from FSNHost.avatar())
      layer      'muscle', 'fat' or 'skin'
      colors     {muscle id: ARGB}, defaultColor: ARGB for the muscles not named; null: their own red
@@ -54,9 +55,9 @@ function flyTo(ids,yaw,snap,face){userCam=false;if(!ids||!ids.length){fit(yaw===
   // both sides together, or a group that faces forward, is seen from the front (the back from behind); one side alone from its side of the front
   const az=yaw!==undefined?yaw:Math.abs(n[2])>Math.abs(n[0])*.6?(n[2]>=0?0:Math.PI):Math.atan2(n[0],n[2])*.6;Object.assign(goal,{az:nearAz(az),el:c[1]<.55?.18:.06,dist:d,tx:c[0],ty:c[1],tz:c[2]*.5});if(snap)Object.assign(cam,goal);dirty=true}
 
-function setMode(m){const on=m!='editor';if(on==EMB.on&&document.body.classList.contains('embed')==on)return;EMB.on=on;document.body.classList.toggle('embed',on);
+function setMode(m){const on=m=='embed',nat=m=='native';EMB.nat=nat;document.body.classList.toggle('native',nat);if(on==EMB.on&&document.body.classList.contains('embed')==on){if(nat)edStart();return}EMB.on=on;document.body.classList.toggle('embed',on);
   if(on){stopAnim();sel.clear();hidden.clear();HOLD.fill(0);opt.tense=0;squeeze=0;if(opt.eff){opt.eff=false;press($('#tEff'),false);press($('#vEff'),false);showEff()}if(opt.pose)showJoints(false);hover=null;renderInfo();markList();tweenTo(target({}),1)}
-  else{motionOff();setTint(null);EMB.blink=null;EMB.deep=false;if(!userCam)fit();}
+  else{motionOff();setTint(null);EMB.blink=null;EMB.deep=false;if(!userCam)fit();if(nat)edStart()}
   resize();shDirty=dirty=true}
 
 function setControls(c){EMB.ctl=c||{};document.body.classList.toggle('show-layers',!!EMB.ctl.layers);document.body.classList.toggle('show-views',!!EMB.ctl.views)}

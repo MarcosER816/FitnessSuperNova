@@ -62,8 +62,11 @@ arms and legs do not pass through the body.
   blink, deep layer, layer (muscles, fat, skin), effort view, movement and its clock. The page answers through
   `FSNHost`: ready, taps (the app turns them into muscles of its catalogue) and errors. The screen shown last has
   the view; when it leaves, the screen under it gets it back. A lost graphics context reloads the page.
-- **Your avatar:** Settings → My avatar opens the generator's whole editor: sex, height and proportions, muscle per
-  region, body fat and where it sits, skin tone. Avatars have no hair. The editor wears the app's look (its colours, pill chips, cards, sliders), sent as `FSN.set({theme})`. It is saved in the app's data (`Prefs.avatar`), so it is in
+- **Your avatar:** Settings → My avatar is the generator's editor as an app screen (`ui/screens/AvatarScreen.kt`): the
+  page shows only the figure (mode `native`), and the app draws the Build, Pose, Muscles and Look panels, running the
+  page's own controls through `FSN.ed(cmd, arg)` and redrawing from the state the page reports (`80_native.js`): sex,
+  height and proportions, muscle per region, body fat and where it sits, poses, movements with dumbbells, joints,
+  flexing single muscles, skin tone and light. Avatars have no hair. The figure's overlays wear the app's colours, sent as `FSN.set({theme})`. It is saved in the app's data (`Prefs.avatar`), so it is in
   backups and exports, and every 3D view shows it.
 - **Colours:** the app's colours change only the muscles' red: the fibers, the borders and the light stay. Each
   muscle in the catalogue has its own colour (`Muscle.color`) and a shade (`Muscle.shade`, 0–4). By default the

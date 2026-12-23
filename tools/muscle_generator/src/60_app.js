@@ -93,7 +93,8 @@ function readouts(){const pc=v=>Math.round(v*100)+'%';if($('#mR')){const v=roomN
   if(!$('#p-mus').hidden)for(const k in bars){const i=bars[k].children[1];if(i){const w=work(k);setBar(i,w,effCol(w))}}
   if(!$('#p-pose').hidden||opt.eff){const t=KEYS.filter(k=>!isTen(k)).map(k=>[k,work(k)]).sort((a,b)=>b[1]-a[1]).slice(0,5);
     if(!$('#p-pose').hidden){const h=t.map(q=>q[0]).join();const el=$('#top5');if(h!=topH){topH=h;el.innerHTML=t.map(([k])=>`<button class="m" data-k="${k}"><span>${esc(INFO[k][0])}</span><i></i></button>`).join('')}t.forEach(([k,w],i)=>setBar(el.children[i].children[1],w,effCol(w)))}
-    if(opt.eff)$('#eff ol').innerHTML=t.slice(0,4).map(([k,w])=>`<li><span>${esc(INFO[k][0])}</span><b>${pc(w)}</b></li>`).join('')}}
+    if(opt.eff)$('#eff ol').innerHTML=t.slice(0,4).map(([k,w])=>`<li><span>${esc(INFO[k][0])}</span><b>${pc(w)}</b></li>`).join('')}
+  if(EMB.nat)edPush()}
 $('#top5').onclick=e=>{const b=e.target.closest('.m');if(b)select(b.dataset.k)};
 
 /* ---------- sliders ---------- */
