@@ -108,7 +108,7 @@ fun PlayScreen() {
         when (val ph = w.phase) {
             is Phase.Lift -> {
                 val plan = w.item.sets.getOrNull(ph.set) ?: w.item.sets.lastOrNull()
-                FollowAlong(ex, target = plan?.reps ?: w.reps, key = "${w.index}/${ph.set}/${ph.side}") { n -> w.reps = n }
+                FollowAlong(ex, target = plan?.reps ?: w.reps, key = "${w.index}/${ph.set}/${ph.side}", weight = w.weight) { n -> w.reps = n }
             }
             is Phase.Cardio -> FollowAlong(ex, target = null, key = "cardio${w.index}", height = 220.dp)
             is Phase.Rest -> ph.upNext?.let { i ->

@@ -97,11 +97,13 @@ fun ProgressHome() {
     var focusName by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = focusName?.let { MuscleGroup.valueOf(it) }
     var deep by rememberSaveable { mutableStateOf(false) }
+    var layer by rememberSaveable { mutableStateOf(com.fitnesssupernova.gl.LAYER_MUSCLE) }
+    var effort by rememberSaveable { mutableStateOf(false) }
     Screen("Progress") {
         TodayBanner(d)
         Box(Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(20.dp))) {
             Body3D(
-                props = bodyProps(p, d).copy(colors = levelColors(p, st), focusGroup = focus, deep = deep),
+                props = bodyProps(p, d).copy(colors = levelColors(p, st), focusGroup = focus, deep = deep, layer = layer, effort = effort),
                 modifier = Modifier.fillMaxWidth().height(420.dp),
                 pickFilter = { focus == null || it.group == focus },
             ) { id ->
@@ -109,7 +111,8 @@ fun ProgressHome() {
                 if (focus == null) focusName = m.group.name
                 else app.nav.push(Route.MuscleDetail(m.id))
             }
-            DeepToggle(deep, Modifier.align(Alignment.TopEnd).padding(10.dp)) { deep = it }
+            if (layer == com.fitnesssupernova.gl.LAYER_MUSCLE) DeepToggle(deep, Modifier.align(Alignment.TopEnd).padding(10.dp)) { deep = it }
+            BodyLayers(layer, effort, Modifier.align(Alignment.BottomStart).padding(10.dp), { layer = it }) { effort = it }
             if (focus != null) {
                 Row(
                     Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(50))

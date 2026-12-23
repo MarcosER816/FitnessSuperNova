@@ -102,6 +102,7 @@ object MuscleLength {
         "addl" to { g, c -> -g("hip", "z")/60.0 },
         "addm" to { g, c -> -g("hip", "z")/70.0-g("hip", "x")/300.0 },
         "grac" to { g, c -> -g("hip", "z")/70.0+g("knee", "x")/300.0 },
+        "ilps" to { g, c -> g("hip", "x")/130.0 },
         "pect" to { g, c -> -g("hip", "z")/70.0+g("hip", "x")/300.0 },
         "bf" to { g, c -> g("knee", "x")/140.0-g("hip", "x")/160.0 },
         "st" to { g, c -> g("knee", "x")/140.0-g("hip", "x")/160.0 },

@@ -136,7 +136,7 @@ fun statuses(d: AppData) = Engine.allStatuses(d)
 fun shareColors(p: Palette, ex: Exercise): Map<String, Int> {
     val mx = (ex.strain.values.maxOrNull() ?: 1).coerceAtLeast(1)
     return ex.strain.filterValues { it > 0 }.mapValues { (_, v) ->
-        com.fitnesssupernova.gl.BodyRenderer.lerpColor(p.raw.blue.toInt(), p.raw.purple.toInt(), (v.toFloat() / mx).coerceIn(0f, 1f))
+        com.fitnesssupernova.gl.BodyColors.lerpColor(p.raw.blue.toInt(), p.raw.purple.toInt(), (v.toFloat() / mx).coerceIn(0f, 1f))
     }
 }
 
@@ -151,17 +151,39 @@ fun rememberMotion(ex: Exercise?): com.fitnesssupernova.anim.Baked? {
     return state.value
 }
 
-/** The 3D body doing the exercise in a loop, its muscles coloured by share. */
+/** The 3D body doing the exercise in a loop, its muscles coloured by share (or by the effort of each moment). */
 @Composable
 fun MovementView(ex: Exercise, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val d = appData()
     val motion = rememberMotion(ex)
     val colors = remember(ex.strain, p) { shareColors(p, ex) }
-    com.fitnesssupernova.gl.Body3D(
-        props = bodyProps(p, d).copy(colors = colors, dimOthers = true, motion = motion),
-        modifier = modifier,
-        initialYaw = 0.6f,
-    )
+    var layer by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(com.fitnesssupernova.gl.LAYER_MUSCLE) }
+    var effort by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box(modifier) {
+        com.fitnesssupernova.gl.Body3D(
+            props = bodyProps(p, d).copy(colors = colors, dimOthers = true, motion = motion, layer = layer, effort = effort),
+            modifier = Modifier.matchParentSize(),
+            initialYaw = 0.6f,
+        )
+        BodyLayers(layer, effort, Modifier.align(Alignment.BottomStart).padding(10.dp), { layer = it }) { effort = it }
+    }
+}
+
+/**
+ * What the 3D body shows: its muscles, its fat or its skin; [effort] non-null adds a switch that colours the muscles by
+ * how hard each one works at that moment (the weight, gravity and the pose), instead of the app's colours.
+ */
+@Composable
+fun BodyLayers(layer: String, effort: Boolean?, modifier: Modifier = Modifier, onLayer: (String) -> Unit, onEffort: (Boolean) -> Unit = {}) {
+    androidx.compose.foundation.layout.Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+        listOf(com.fitnesssupernova.gl.LAYER_MUSCLE to "Muscles", com.fitnesssupernova.gl.LAYER_FAT to "Fat", com.fitnesssupernova.gl.LAYER_SKIN to "Skin").forEach { (k, label) ->
+            com.fitnesssupernova.ui.components.Chip(label, selected = layer == k) { onLayer(k) }
+        }
+        if (effort != null) com.fitnesssupernova.ui.components.Chip("Effort", selected = effort, color = LocalPalette.current.warn) {
+            if (!effort && layer != com.fitnesssupernova.gl.LAYER_MUSCLE) onLayer(com.fitnesssupernova.gl.LAYER_MUSCLE)
+            onEffort(!effort)
+        }
+    }
 }
 

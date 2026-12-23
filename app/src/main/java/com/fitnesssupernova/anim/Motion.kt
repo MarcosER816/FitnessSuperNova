@@ -35,7 +35,20 @@ class Baked(
     val view: FloatArray = floatArrayOf(0f, .92f, 0f, 1f, .6f),
     /** how far each hand closes around what it holds (left, right; 0 open .. 1 closed) */
     val grip: FloatArray = floatArrayOf(0f, 0f),
+    /** the joint angles of every frame (x, y, z degrees per bone), as posed; the avatar takes these */
+    val angles: FloatArray = FloatArray(0),
+    /** what holds the body up (Movement.support) */
+    val support: String = SUPPORT_FEET,
+    /** where the weight is and what it resists, for the avatar's effort */
+    val loads: List<LoadSpec> = emptyList(),
+    /** the exercise's own muscles: how hard each works through the rep (0..1 per frame) */
+    val work: Map<String, FloatArray> = emptyMap(),
+    /** the equipment props of the movement (Movement.props) */
+    val props: List<String> = emptyList(),
 ) {
+    /** a share of the weight: held at [at] (a body point, see [Props.Piece.att]), pulled toward [pulley] or against [dir] */
+    class LoadSpec(val at: String, val share: Float, val pulley: FloatArray?, val dir: FloatArray?)
+
     val nb = rows.size / (frames * 12)
     val nm = bulge.size / frames
     val seconds get() = frames / fps.toFloat()
@@ -55,7 +68,7 @@ class Baked(
     companion object {
         const val FPS = 20
         private const val MAGIC = 0x46534E41 // "FSNA"
-        private const val VERSION = 3
+        private const val VERSION = 4
 
         /** null when missing, unreadable or of an older format (it is then baked again) */
         fun read(f: File): Pair<Int, Baked>? = runCatching {
@@ -64,24 +77,52 @@ class Baked(
             val key = bb.int; val nb = bb.int; val nm = bb.int; val frames = bb.int; val fps = bb.int; val np = bb.int
             val view = FloatArray(5) { bb.float }
             val grip = FloatArray(2) { bb.float }
-            val pieces = List(np) { Props.Piece(bb.int, bb.int) }
+            fun str(): String { val b = ByteArray(bb.int); bb.get(b); return String(b, Charsets.UTF_8) }
+            val pieces = List(np) { Props.Piece(bb.int, bb.int, str(), bb.int != 0) }
             fun floats(n: Int) = FloatArray(n) { bb.float }
             val rows = floats(frames * nb * 12)
             val bulge = floats(frames * nm)
             val props = floats(frames * np * 12)
-            key to Baked(frames, fps, rows, bulge, pieces, props, view, grip)
+            val angles = floats(frames * nb * 3)
+            val support = str()
+            val loads = List(bb.int) {
+                val at = str(); val share = bb.float
+                val pulley = if (bb.int != 0) floats(3) else null
+                val dir = if (bb.int != 0) floats(3) else null
+                LoadSpec(at, share, pulley, dir)
+            }
+            val work = (0 until bb.int).associate { str() to floats(frames) }
+            val propList = List(bb.int) { str() }
+            key to Baked(frames, fps, rows, bulge, pieces, props, view, grip, angles, support, loads, work, propList)
         }.getOrNull()
 
         fun write(f: File, key: Int, b: Baked) {
-            val n = 8 * 4 + 5 * 4 + 2 * 4 + b.pieces.size * 8 + (b.rows.size + b.bulge.size + b.propRows.size) * 4
+            fun sz(t: String) = 4 + t.toByteArray(Charsets.UTF_8).size
+            val n = 8 * 4 + 5 * 4 + 2 * 4 + b.pieces.sumOf { 12 + sz(it.att) } + (b.rows.size + b.bulge.size + b.propRows.size + b.angles.size) * 4 +
+                sz(b.support) + 4 + b.loads.sumOf { sz(it.at) + 12 + (if (it.pulley != null) 12 else 0) + (if (it.dir != null) 12 else 0) } +
+                4 + b.work.entries.sumOf { sz(it.key) + it.value.size * 4 } + 4 + b.props.sumOf { sz(it) }
             val bb = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+            fun str(t: String) { val a = t.toByteArray(Charsets.UTF_8); bb.putInt(a.size).put(a) }
             bb.putInt(MAGIC).putInt(VERSION).putInt(key).putInt(b.nb).putInt(b.nm).putInt(b.frames).putInt(b.fps).putInt(b.pieces.size)
             b.view.forEach { bb.putFloat(it) }
             b.grip.forEach { bb.putFloat(it) }
-            b.pieces.forEach { bb.putInt(it.shape).putInt(it.color) }
+            b.pieces.forEach { bb.putInt(it.shape).putInt(it.color); str(it.att); bb.putInt(if (it.dumbbell) 1 else 0) }
             b.rows.forEach { bb.putFloat(it) }
             b.bulge.forEach { bb.putFloat(it) }
             b.propRows.forEach { bb.putFloat(it) }
+            require(b.angles.size == b.frames * b.nb * 3) { "angles" }
+            b.angles.forEach { bb.putFloat(it) }
+            str(b.support)
+            bb.putInt(b.loads.size)
+            for (l in b.loads) {
+                str(l.at); bb.putFloat(l.share)
+                bb.putInt(if (l.pulley != null) 1 else 0); l.pulley?.forEach { bb.putFloat(it) }
+                bb.putInt(if (l.dir != null) 1 else 0); l.dir?.forEach { bb.putFloat(it) }
+            }
+            bb.putInt(b.work.size)
+            for ((k, v) in b.work) { str(k); v.forEach { bb.putFloat(it) } }
+            bb.putInt(b.props.size)
+            b.props.forEach { str(it) }
             f.parentFile?.mkdirs()
             val tmp = File(f.path + ".tmp")
             tmp.writeBytes(bb.array())
@@ -197,7 +238,23 @@ object Baker {
             }
         }
         val props = Props.build(m, placed, barY, rig)
-        return Baked(frames, Baked.FPS, rows, bulge, props.pieces, props.rows, view(m, placed, props), Props.grip(m))
+        val angles = FloatArray(frames * nb * 3)
+        for (f in 0 until frames) fr.angles[f].forEachIndexed { b, a -> val o = (f * nb + b) * 3; angles[o] = a.x.toFloat(); angles[o + 1] = a.y.toFloat(); angles[o + 2] = a.z.toFloat() }
+        val loads = if (m.props.none { it in Props.loadProps }) emptyList() else Props.loads(m, placed, rig).map {
+            Baked.LoadSpec(it.code, it.share.toFloat(), it.pulley?.let { p -> FloatArray(3) { k -> p[k].toFloat() } },
+                if (it.pulley == null) FloatArray(3) { k -> it.dir[k].toFloat() } else null)
+        }
+        // the exercise's own muscles work hardest where they are shortest (as the bulge above): main ones up to 0.85, helpers half
+        val work = act.filterValues { it > 0 }.mapValues { (id, a) ->
+            val k = MuscleCatalog.muscles.indexOfFirst { it.id == id }
+            FloatArray(frames) { f ->
+                if (k < 0) return@FloatArray (a / .35 * .5).toFloat()
+                val ph = listOf(k, k + nk).maxOf { q -> val r = hi[q] - lo[q]; if (r > .08) (len[f][q] - lo[q]) / r else .5 }
+                (a / .35 * .85 * (.35 + 1.3 * ph) / 1.65).toFloat().coerceIn(0f, 1f)
+            }
+        }
+        return Baked(frames, Baked.FPS, rows, bulge, props.pieces, props.rows, view(m, placed, props), Props.grip(m),
+            angles, m.support, loads, work, m.props)
     }
 
     /** centre and radius around the whole movement (body and equipment), and the camera yaw */

@@ -27,6 +27,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        val repo = vm.state.repo
+        com.fitnesssupernova.gl.Avatar.load = { repo.value.prefs.avatar }
+        com.fitnesssupernova.gl.Avatar.save = { j -> repo.update { it.copy(prefs = it.prefs.copy(avatar = j)) } }
+        com.fitnesssupernova.gl.Avatar.warm(this)
         setContent { App(vm.state) }
     }
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fitnesssupernova.ui.components.pressable
 import com.fitnesssupernova.ui.screens.AdviceScreen
+import com.fitnesssupernova.ui.screens.AvatarScreen
 import com.fitnesssupernova.ui.screens.ExerciseDetailScreen
 import com.fitnesssupernova.ui.screens.ExerciseImportScreen
 import com.fitnesssupernova.ui.screens.MovementScreen
@@ -157,5 +158,6 @@ private fun RouteContent(route: Route) {
         is Route.EquipmentList -> EquipmentListScreen()
         is Route.EquipmentEdit -> EquipmentEditScreen(route)
         is Route.Today -> TodayScreen()
+        is Route.Avatar -> AvatarScreen()
     }
 }

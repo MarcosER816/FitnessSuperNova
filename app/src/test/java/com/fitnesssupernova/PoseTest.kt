@@ -36,7 +36,8 @@ class PoseTest {
             val bulge = Poser.bulge(posed.angles, act)
             val msf = c["msf"]!!.jsonArray.map { it.jsonPrimitive.double }
             MuscleCatalog.muscles.forEachIndexed { i, m ->
-                val ki = keys.indexOf(m.id)
+                // muscles added after the reference (the iliopsoas, for the avatar) have nothing to compare with
+                val ki = keys.indexOf(m.id).takeIf { it >= 0 } ?: return@forEachIndexed
                 assertEquals("case $n ${m.id} left", msf[ki], bulge[i].toDouble(), 1e-5)
                 assertEquals("case $n ${m.id} right", msf[ki + keys.size], bulge[i + Poser.NK].toDouble(), 1e-5)
             }

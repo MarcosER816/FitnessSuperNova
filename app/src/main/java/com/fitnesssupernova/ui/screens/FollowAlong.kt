@@ -54,6 +54,8 @@ private enum class Mode { DEMO, COUNTDOWN, COUNTING, PAUSED, DONE }
 @Composable
 fun FollowAlong(
     ex: Exercise, target: Int?, key: Any, modifier: Modifier = Modifier, height: Dp = 280.dp,
+    /** the weight logged for the set: the avatar lifts what it turns into (the user's equipment) */
+    weight: Double? = null,
     onReps: (Int) -> Unit = {},
 ) {
     val p = LocalPalette.current
@@ -106,7 +108,8 @@ fun FollowAlong(
     val now = plan.at(t)
     Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(18.dp))) {
         Body3D(
-            props = bodyProps(p, d).copy(colors = colors, dimOthers = true, motion = motion, clock = clock),
+            props = bodyProps(p, d).copy(colors = colors, dimOthers = true, motion = motion, clock = clock,
+                motionKg = weight?.takeIf { it > 0 }?.let { w -> d.rig(ex).let { r -> w * r.loadFactor + r.loadExtra } }),
             modifier = Modifier.fillMaxWidth().height(height),
             initialYaw = 0.6f,
         )

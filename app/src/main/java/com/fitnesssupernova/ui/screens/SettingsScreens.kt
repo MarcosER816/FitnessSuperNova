@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +52,7 @@ import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.data.Severity
 import com.fitnesssupernova.data.Stat
 import com.fitnesssupernova.engine.fmt1
-import com.fitnesssupernova.gl.BodyRenderer
+import com.fitnesssupernova.gl.BodyColors
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
 import com.fitnesssupernova.ui.NoticeKind
@@ -167,6 +168,7 @@ fun SettingsHome() {
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
             }
         }
+        NavRow(Icons.Filled.Person, "My avatar", if (prefs.avatar == null) "Shape the 3D body: sex, height, proportions, muscle, fat and look" else "Your own body, shown in every 3D view", 3) { app.nav.push(Route.Avatar()) }
         NavRow(Icons.Filled.CalendarMonth, "Weekly routine", "Plan each day and check recovery conflicts", 3) { app.nav.push(Route.WeeklyPlan()) }
         NavRow(Icons.Filled.Healing, "Injuries", "Mark injured muscles on the body", 4) { app.nav.push(Route.Injuries()) }
         NavRow(Icons.Filled.FitnessCenter, "My equipment",
@@ -307,9 +309,9 @@ fun InjuriesScreen() {
     val purple = p.raw.purple.toInt()
     val colors = d.injuries.filterValues { it != Severity.OK }.mapValues { (_, s) ->
         when (s) {
-            Severity.MILD -> BodyRenderer.lerpColor(purple, 0xFFFFFFFF.toInt(), 0.45f)
+            Severity.MILD -> BodyColors.lerpColor(purple, 0xFFFFFFFF.toInt(), 0.45f)
             Severity.MODERATE -> purple
-            else -> BodyRenderer.lerpColor(purple, 0xFF000000.toInt(), 0.35f)
+            else -> BodyColors.lerpColor(purple, 0xFF000000.toInt(), 0.35f)
         }
     }
     fun cycle(id: String) {
@@ -357,5 +359,19 @@ fun InjuriesScreen() {
             Dim("• Today's ranking lists exercises to skip and marks routines PARTIAL or SKIP.")
             Dim("• The weekly plan warns about days that load injured muscles.")
         }
+    }
+}
+
+/** The user's own avatar: the 3D body's whole editor (build, pose, muscles, look); every 3D view in the app shows the result. */
+@Composable
+fun AvatarScreen() {
+    val app = LocalApp.current
+    val d = appData()
+    Screen("My avatar", onBack = { app.nav.pop() }, scroll = false) {
+        Dim("Build: sex, height, proportions, muscle per region, fat and where it sits. Look: skin, hair and fibers. Pose and Muscles let you try the body out: bend the joints, flex, hold dumbbells, see the effort. It is saved as you go.")
+        com.fitnesssupernova.gl.AvatarEditor(
+            Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)),
+            background = d.prefs.colors.background.toInt(),
+        )
     }
 }

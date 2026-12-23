@@ -55,7 +55,7 @@ import com.fitnesssupernova.data.newId
 import com.fitnesssupernova.engine.DAY
 import com.fitnesssupernova.engine.Engine
 import com.fitnesssupernova.engine.fmt1
-import com.fitnesssupernova.gl.BodyRenderer
+import com.fitnesssupernova.gl.BodyColors
 import com.fitnesssupernova.gl.Body3D
 import com.fitnesssupernova.ui.LocalApp
 import com.fitnesssupernova.ui.NoticeKind
@@ -290,7 +290,7 @@ fun ExerciseMusclesScreen(route: Route.ExerciseMuscles) {
     val group = route.group
     val total = draft.values.sum()
     val colors = draft.filterValues { it > 0 }.mapValues { (_, v) ->
-        BodyRenderer.lerpColor(p.raw.blue.toInt(), p.raw.purple.toInt(), (v / 100f).coerceIn(0f, 1f))
+        BodyColors.lerpColor(p.raw.blue.toInt(), p.raw.purple.toInt(), (v / 100f).coerceIn(0f, 1f))
     }
     Screen("Muscles: ${ex.name}", onBack = { app.nav.pop() }) {
         Box(Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(20.dp))) {

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Muscle generator</title>
+<meta name="claude:search" content="An interactive 3D male or female figure for character design, built muscle by muscle on a dark studio stage. Set height, frame, muscle, body fat and where it sits, start from presets or randomize, and peel between the muscle, fat and skin layers. Bend joints by dragging dots, play exercises and add dumbbells: muscles stretch, bulge and light up by how hard gravity makes them work. Pick any muscle to read what it does. Like an écorché anatomy reference crossed with a body creator.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#141011;--card:#1b1617;--up:#272021;--line:#372d2e;--ink:#f1e9e4;--mut:#ab9d96;--acc:#ff705b;--sel:#35c6ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;font-weight:700;line-height:1.1;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 372px;grid-template-rows:minmax(0,1fr)}
+.stage{position:relative;overflow:hidden;touch-action:none;background:radial-gradient(110% 85% at 50% 36%,#494142 0%,#292324 52%,#100d0d 100%);user-select:none;-webkit-user-select:none}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#gl.drag{cursor:grabbing}
+
+/* over the figure */
+.top{position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.top h1{font-size:20px;padding-top:11px}
+.top>*{pointer-events:auto}
+.seg{display:flex;background:#120e0ecc;border:1px solid #ffffff1f;border-radius:12px;padding:3px}
+.seg button{border:0;background:none;border-radius:9px;height:38px;padding:0 12px;font-size:14px;font-weight:500;color:#d9cdc6}
+#sex{margin:0 0 10px}#sex button{flex:1}.sl[hidden]{display:none}
+.seg button[aria-pressed=true]{background:#f1e9e4;color:#1a1415}
+.views{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 20px)}
+.views button{padding:0 11px}
+.views #vPose[aria-pressed=true]{background:var(--sel);color:#06222e}
+#eff{position:absolute;left:max(14px,env(safe-area-inset-left));top:64px;pointer-events:none;font-size:13px;width:172px;text-shadow:0 1px 3px #000}
+#eff .ramp{height:8px;border-radius:4px;background:linear-gradient(90deg,#2b3247,#5e3a5a 22%,#b02c30 50%,#e8752a 75%,#ffd36b);margin:0 0 3px}
+#eff .ends{display:flex;justify-content:space-between;color:#cfc3bc}
+#eff ol{list-style:none;margin:8px 0 0;padding:0}#eff li{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}#eff li span:first-child{overflow:hidden;text-overflow:ellipsis}
+#eff b{font-weight:600;font-variant-numeric:tabular-nums}
+#chip{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px);display:flex;align-items:center;background:#120e0ee6;border:1px solid #35c6ff88;border-radius:12px;max-width:calc(100% - 28px)}
+#chip button{border:0;background:none;height:44px;padding:0 6px 0 14px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chip button+button{padding:0;width:44px;flex:none;font-size:20px;font-weight:400;color:#cfc3bc}
+#chip #chipF{width:auto;flex:none;height:32px;margin-left:8px;padding:0 12px;border:1px solid #ffffff3d;border-radius:8px;font-size:14px;font-weight:600;color:var(--ink);position:relative}#chip #chipF::after{content:'';position:absolute;inset:-7px -3px}#chip #chipF[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#23100c}
+.own .seg{margin:4px 0 10px}.own .seg button{flex:1}.own .chips{margin:10px 0 4px}
+#chip small{font-weight:400;font-size:13px;color:#cfc3bc;margin-left:8px;font-variant-numeric:tabular-nums}
+#tip{position:absolute;pointer-events:none;background:#0d0b0be6;font-size:13px;padding:4px 9px;border-radius:7px;white-space:nowrap;display:none}
+#joints{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.jt{position:absolute;left:0;top:0;width:40px;height:40px;margin:-20px 0 0 -20px;border:0;padding:0;background:none;pointer-events:auto;cursor:grab;touch-action:none;display:grid;place-items:center}
+.jt::after{content:'';width:12px;height:12px;border-radius:50%;background:var(--sel);box-shadow:0 0 0 2px #0b0909,0 0 0 5px #35c6ff44}
+.jt.on::after{background:#fff;box-shadow:0 0 0 2px #0b0909,0 0 0 6px #35c6ffaa}
+#load{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:#141011}
+#load b{display:block;font:700 22px Archivo,sans-serif;margin-bottom:4px}#load span{color:var(--mut)}
+
+/* panel */
+aside{display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);min-height:0}
+.tabs{display:flex;flex:none;border-bottom:1px solid var(--line);padding:0 6px}
+.tabs button{flex:1;border:0;background:none;height:50px;font-size:14px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;border-top:3px solid transparent;padding:0 4px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.tabs #fold{flex:none;width:44px;display:none}
+#fold svg{width:18px;height:18px;transition:transform .2s;vertical-align:middle}
+.pane{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px 18px calc(24px + env(safe-area-inset-bottom));scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.pane h2{font-size:16px;margin:22px 0 8px}.pane h2:first-child{margin-top:0}
+.hint{color:var(--mut);font-size:13.5px;margin:4px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button,.btn{border:1px solid var(--line);background:var(--up);border-radius:10px;height:40px;padding:0 13px;font-size:14px;font-weight:500}
+.chips button:hover,.btn:hover{border-color:#6b5a58}
+.chips button:disabled{opacity:.4;cursor:default}
+.chips button[aria-pressed=true],.chips button.on{background:var(--ink);color:#1a1415;border-color:var(--ink)}
+.chips .key{background:var(--acc);border-color:var(--acc);color:#23100c;font-weight:600}
+.sl{display:grid;grid-template-columns:106px minmax(0,1fr) 52px;align-items:center;gap:10px;min-height:42px;font-size:14px}
+.sl output{text-align:right;white-space:nowrap;color:var(--mut);font-variant-numeric:tabular-nums;font-size:13.5px}
+.sl.big{font-weight:600}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:42px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--acc),var(--acc)) var(--o,0)/var(--w,0%) 100% no-repeat #453a3b}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:#453a3b}
+input[type=range]::-moz-range-progress{height:5px;border-radius:3px;background:var(--acc)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--ink);margin-top:-7.5px;border:0;box-shadow:0 1px 3px #0009}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--ink);border:0}
+select,#q{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px}
+#info{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:16px}
+#info h2{font-size:22px;margin:0 0 2px}#info .g{color:var(--mut);font-size:14px;margin:0 0 10px}
+#info dl{margin:12px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14.5px}
+#info dt{color:var(--mut)}#info dd{margin:0}#info p{margin:0}
+.mt{display:grid;grid-template-columns:62px minmax(0,1fr) 124px;gap:10px;align-items:center;font-size:14px;height:26px}
+.mt i,.m i{display:block;height:7px;border-radius:4px;background:#3a3031;overflow:hidden}.mt i::after,.m i::after{content:'';display:block;height:100%;width:var(--v,0%);background:var(--c,var(--acc));border-radius:4px}
+.mt span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-size:13.5px}
+#list h3{display:flex;justify-content:space-between;align-items:center;font:600 14px Inter,sans-serif;color:var(--mut);margin:14px 0 2px}
+#list h3 button{border:0;background:none;color:var(--acc);font-size:13.5px;height:40px;padding:0 4px}
+.m{display:grid;grid-template-columns:minmax(0,1fr) 56px;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:0 10px;margin-left:-10px;width:calc(100% + 20px);min-height:42px;border-radius:9px;font-size:14.5px}
+.m:hover{background:#ffffff0d}.m.on{background:#35c6ff2e}.m.off{color:var(--mut);text-decoration:line-through}
+
+@media(max-width:1000px) and (min-width:821px){.app{grid-template-columns:minmax(0,1fr) 330px}}
+@media(max-width:820px) and (orientation:portrait),(max-width:560px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 42%}
+  .app.shut{grid-template-rows:minmax(0,1fr) auto}.app.shut .pane{display:none}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  .tabs{padding-bottom:0}.app.shut .tabs{padding-bottom:env(safe-area-inset-bottom)}
+  .tabs #fold{display:block}.app.shut #fold svg{transform:rotate(180deg)}
+  .top h1{font-size:17px;padding-top:12px}.seg button{padding:0 10px;font-size:13.5px}
+  .pane{padding:12px 16px calc(20px + env(safe-area-inset-bottom))}
+  .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}.row::-webkit-scrollbar{display:none}.row button{flex:none}
+  #eff{width:112px;top:60px}#eff ol{display:none}
+}
+@media(max-height:460px) and (min-width:561px){.app{grid-template-columns:minmax(0,1fr) 320px}#eff ol{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* inside the app: just the figure, on the app's own background */
+body.embed .app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important}
+body.embed aside,body.embed .top h1,body.embed #chip,body.embed #eff,body.embed #tip,body.embed #joints{display:none!important}
+body.embed .stage,body.embed #load{background:var(--embg,#0d0f14)}
+body.embed .top{justify-content:flex-end}body.embed:not(.show-layers) .top{display:none}body.embed:not(.show-views) .views{display:none}
+body.embed #vPose{display:none}
+</style></head><body>
+<main class="app" id="app">
+<section class="stage" id="stage" aria-label="Figure">
+  <canvas id="gl" aria-label="3D figure. Drag to turn it, pinch or scroll to zoom, tap a muscle to select it"></canvas>
+  <div id="joints" hidden></div>
+  <div id="tip"></div>
+  <div class="top"><h1>Muscle generator</h1>
+    <div class="seg" id="layer" role="group" aria-label="What to show"><button data-l="muscle" aria-pressed="true">Muscles</button><button data-l="fat" aria-pressed="false">Fat</button><button data-l="skin" aria-pressed="false">Skin</button></div></div>
+  <div id="eff" hidden><div class="ramp"></div><div class="ends"><span>Rest</span><span>Full</span></div><ol></ol></div>
+  <div id="chip" hidden><button id="chipB"></button><button id="chipF" aria-pressed="false">Flex</button><button id="chipX" aria-label="Clear selection">×</button></div>
+  <div class="seg views" role="group" aria-label="Camera"><button data-v="front">Front</button><button data-v="q">¾</button><button data-v="left">Side</button><button data-v="back">Back</button><button id="vEff" aria-pressed="false">Effort</button><button id="vPose" aria-pressed="false">Joints</button></div>
+  <div id="load"><div><b>Building the figure</b><span id="prog">starting</span></div></div>
+</section>
+<aside>
+  <div class="tabs" role="tablist"><button role="tab" data-t="build" id="t-build" aria-controls="p-build" aria-selected="true">Build</button><button role="tab" data-t="pose" id="t-pose" aria-controls="p-pose" aria-selected="false">Pose</button><button role="tab" data-t="mus" id="t-mus" aria-controls="p-mus" aria-selected="false">Muscles</button><button role="tab" data-t="look" id="t-look" aria-controls="p-look" aria-selected="false">Look</button><button id="fold" aria-label="Hide or show the panel" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg></button></div>
+  <div class="pane" id="p-build" role="tabpanel" aria-labelledby="t-build">
+    <div class="seg" id="sex" role="group" aria-label="Body"><button data-s="m" aria-pressed="true">Male</button><button data-s="f" aria-pressed="false">Female</button></div>
+    <div class="chips row" id="bodies"></div>
+    <div class="chips" style="margin-top:10px"><button class="key" id="bRand">Randomize</button><button id="bUndo" disabled>Undo</button></div>
+    <div id="sMain" style="margin-top:10px"></div>
+    <p class="hint" id="kg" style="margin-bottom:0"></p>
+    <h2>Frame</h2><div id="sFr"></div>
+    <h2>Muscle by region</h2><div id="sReg"></div>
+  </div>
+  <div class="pane" id="p-pose" role="tabpanel" aria-labelledby="t-pose" hidden>
+    <div class="chips row" id="pres"></div>
+    <h2>Movements</h2><div class="chips row" id="moves"></div>
+    <div id="sMove" style="margin-top:6px"></div>
+    <h2>Working hardest now</h2><div id="top5"></div>
+    <h2>Joints</h2>
+    <div class="chips"><button id="tPose" aria-pressed="false">Show joints</button><button id="tMir" aria-pressed="true">Mirror sides</button><button id="bRest">Reset pose</button></div>
+    <p class="hint">Drag a blue dot on the figure, or pick a joint here.</p>
+    <select id="jSel" aria-label="Joint"></select><div id="jSl"></div><p class="hint" id="jWhy" role="status" style="min-height:2.8em"></p>
+  </div>
+  <div class="pane" id="p-mus" role="tabpanel" aria-labelledby="t-mus" hidden>
+    <div id="info"></div>
+    <div class="chips" style="margin-bottom:12px"><button id="tIso" aria-pressed="false">Isolate</button><button id="bHide">Hide selected</button><button id="bShow">Show all</button></div>
+    <input id="q" type="search" placeholder="Search muscles" aria-label="Search muscles">
+    <div id="list"></div>
+  </div>
+  <div class="pane" id="p-look" role="tabpanel" aria-labelledby="t-look" hidden>
+    <div class="chips"><button id="tHalf" aria-pressed="false">Half and half</button><button id="tBr" aria-pressed="true" hidden>Breast tissue</button><button id="tHair" aria-pressed="false" hidden>Hair</button><button id="tLine" aria-pressed="false">Skin outline</button><button id="tEff" aria-pressed="false">Effort colors</button><button id="tFib" aria-pressed="true">Fiber detail</button><button id="tSh" aria-pressed="true">Shadows</button></div>
+    <div id="sLook" style="margin-top:10px"></div>
+    <p class="hint">Proportions are idealized and the effort shown is an estimate for holding each position still, not medical data.</p>
+  </div>
+</aside>
+</main>
+<script>
+{
+/*JS*/
+}
+</script>
+</body></html>

@@ -1,5 +1,6 @@
 package com.fitnesssupernova
 
+import com.fitnesssupernova.anim.AvatarMotion
 import com.fitnesssupernova.anim.Baked
 import com.fitnesssupernova.anim.Baker
 import com.fitnesssupernova.anim.Poser
@@ -242,13 +243,30 @@ class MotionTest {
         f.delete()
     }
 
-    /** With MOTION_DIR set, writes every preset's baked loop for tools/preview_body.js. */
+    /** With MOTION_DIR set, writes every preset's baked loop, and the JSON the avatar plays (tools/avatar_shots.js). */
     @Test fun dumpForPreview() {
         val dir = System.getenv("MOTION_DIR")?.let { File(it).apply { mkdirs() } } ?: return
         val seed = Seed.initial().exercises
         Presets.all.forEach { (name, m) ->
             val ex = seed.firstOrNull { it.movement == m }
-            Baked.write(File(dir, name.replace(Regex("[^A-Za-z0-9]+"), "_") + ".bin"), 0, Baker.bake(m, ex?.let { Baker.effort(it) } ?: emptyMap()))
+            val b = Baker.bake(m, ex?.let { Baker.effort(it) } ?: emptyMap())
+            val file = name.replace(Regex("[^A-Za-z0-9]+"), "_")
+            Baked.write(File(dir, "$file.bin"), 0, b)
+            File(dir, "$file.json").writeText(AvatarMotion.json(b, name, snap = true))
+        }
+    }
+
+    /** The avatar gets every frame's angles and pelvis, the equipment and the weights, as plain JSON. */
+    @Test fun avatarMotionJson() {
+        for (name in listOf("Bench press", "Cable crunch", "Pull-up", "Biceps curl")) {
+            val m = Presets.all[name] ?: continue
+            val b = Baker.bake(m, emptyMap())
+            val j = AvatarMotion.json(b, name)
+            assertTrue(name, j.startsWith("{") && j.endsWith("}"))
+            for (k in listOf("\"A\":[", "\"P\":[", "\"anchor\":", "\"pieces\":[", "\"view\":[")) assertTrue("$name $k", k in j)
+            val a = Regex("\"A\":\\[([^\\]]*)]").find(j)!!.groupValues[1].split(',')
+            assertEquals(name, b.frames * Skeleton.bones.count { it.type.isNotEmpty() } * 3, a.size)
+            assertTrue(name, a.all { it.toDouble().isFinite() })
         }
     }
 }

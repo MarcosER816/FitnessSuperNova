@@ -84,6 +84,8 @@ sealed class Route {
         var draft by mutableStateOf<com.fitnesssupernova.data.Equipment?>(null)
     }
     class Today : Route()
+    /** the user's own avatar, shaped in the 3D body's editor */
+    class Avatar : Route() { override val fullScreen get() = true }
     class ExercisePicker(val title: String = "Pick an exercise", val onPick: (Exercise) -> Unit) : Route()
 }
 
