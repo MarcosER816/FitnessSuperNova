@@ -371,7 +371,7 @@ fun AvatarScreen() {
         Dim("Build: sex, height, proportions, muscle per region, fat and where it sits. Look: skin tone and fibers. Pose and Muscles let you try the body out: bend the joints, flex, hold dumbbells, see the effort. It is saved as you go.")
         com.fitnesssupernova.gl.AvatarEditor(
             Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)),
-            background = d.prefs.colors.background.toInt(),
+            colors = d.prefs.colors,
         )
     }
 }

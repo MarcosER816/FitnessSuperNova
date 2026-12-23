@@ -8,6 +8,7 @@
      deep       true: the muscles that cover others are left out
      focus      {ids:[...], yaw, snap, face}: the camera turns to these muscles (from the side of muscle [face]); {ids:[]}: the whole body
      background '#rrggbb' behind the figure
+     theme      the app's colours for the editor: {bg, card, up, line, ink, mut, acc, sel} as CSS colours
      controls   {layers, views}: show the layer switch and the camera buttons over the figure
      pickable   whether a tap names the muscle under it
      paused     stop drawing while the figure is off screen
@@ -63,6 +64,7 @@ function setControls(c){EMB.ctl=c||{};document.body.classList.toggle('show-layer
 FSN.set=o=>{if(!o)return;if(typeof o=='string')o=JSON.parse(o);
   if(o.mode)setMode(o.mode);
   if(o.background)document.documentElement.style.setProperty('--embg',o.background);
+  if(o.theme)for(const k in o.theme)document.body.style.setProperty('--'+k,o.theme[k]);
   if('controls'in o)setControls(o.controls);
   if(o.avatar){const s=typeof o.avatar=='string'?JSON.parse(o.avatar):o.avatar;if(JSON.stringify(s)!=savedNow())applySaved(s,!ready)}
   if(o.layer&&o.layer!=opt.layer)setLayer(o.layer);
@@ -81,4 +83,4 @@ FSN.state=()=>({ready,mode:EMB.on?'embed':'editor',layer:opt.layer,avatar:savedN
 function embTap(id){if(EMB.pickable)post({type:'tap',id:id||null})}
 function embReady(){if(EMB.tint&&tintMap)setTint(tintMap,tintDef);if(FSN.pend){const m=FSN.pend;FSN.pend=null;setMotion(m)}post({type:'ready'})}
 function embError(m){post({type:'error',message:String(m)})}
-if(EMB.host)setMode('embed');
+if(EMB.host){document.body.classList.add('fsn');setMode('embed')}

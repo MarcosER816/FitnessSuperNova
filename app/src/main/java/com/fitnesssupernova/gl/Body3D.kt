@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.fitnesssupernova.anim.AvatarMotion
 import com.fitnesssupernova.anim.Baked
+import com.fitnesssupernova.data.AppColors
 import com.fitnesssupernova.data.Muscle
 import com.fitnesssupernova.data.MuscleCatalog
 import org.json.JSONObject
@@ -83,6 +84,8 @@ object Avatar {
         var props = BodyProps()
         var initialYaw = 0f
         var editor = false
+        /** the app's colours for the editor's controls (CSS variables), or null */
+        var theme: String? = null
         var onTap: (String?) -> Unit = {}
         var pickFilter: (Muscle) -> Boolean = { true }
         var container: FrameLayout? = null
@@ -157,6 +160,7 @@ object Avatar {
         put("paused", "false")
         put("background", "\"${hex(p.background)}\"")
         put("pickable", "true")
+        s.theme?.let { put("theme", it) }
         if (s.editor) {
             put("mode", "\"editor\"")
             put("motion", "null")
@@ -370,12 +374,21 @@ fun Body3D(
 
 /** The avatar with the generator's whole editor around it (build, pose, muscles, look), to shape one's own body. */
 @Composable
-fun AvatarEditor(modifier: Modifier = Modifier, background: Int = 0xFF0D0F14.toInt()) {
+fun AvatarEditor(modifier: Modifier = Modifier, colors: AppColors = AppColors()) {
     if (!Body3DConfig.enabled) {
         Box(modifier.background(Color(0xFF1B1F2A)), contentAlignment = Alignment.Center) { Text("Avatar editor", color = Color.Gray) }
         return
     }
-    AvatarSlot(modifier) { s -> s.editor = true; s.props = BodyProps(background = background) }
+    AvatarSlot(modifier) { s -> s.editor = true; s.props = BodyProps(background = colors.background.toInt()); s.theme = editorTheme(colors) }
+}
+
+/** The editor's controls in the app's colours (as ui/Theme.kt's Palette makes them). */
+fun editorTheme(c: AppColors): String {
+    val bg = c.background.toInt()
+    fun hex(v: Int) = "\"#%06x\"".format(v and 0xFFFFFF)
+    val white = 0xFFFFFFFF.toInt()
+    return "{\"bg\":${hex(bg)},\"card\":${hex(BodyColors.lerpColor(bg, white, .06f))},\"up\":${hex(BodyColors.lerpColor(bg, white, .11f))}," +
+        "\"line\":\"#ffffff1f\",\"ink\":\"#f1f3f8\",\"mut\":\"#9aa3b2\",\"acc\":${hex(c.purple.toInt())},\"sel\":${hex(c.blue.toInt())}}"
 }
 
 @Composable

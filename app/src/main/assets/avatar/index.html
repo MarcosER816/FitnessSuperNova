@@ -109,6 +109,47 @@ body.embed .stage,body.embed #load{background:var(--embg,#0d0f14)}
 body.embed .top{justify-content:flex-end}body.embed:not(.show-layers) .top{display:none}body.embed:not(.show-views) .views{display:none}
 body.embed #vPose{display:none}
 #tHair,#s-hairC{display:none!important} /* no hair on the app's avatars */
+/* inside the app: the app's own look (its colours come from FSN.set({theme})) */
+body.fsn{--bg:#0d0f14;--card:#1b1d22;--up:#24262b;--line:#ffffff1f;--ink:#f1f3f8;--mut:#9aa3b2;--acc:#a855f7;--sel:#3b82f6;--accs:color-mix(in srgb,var(--acc) 28%,transparent);--sels:color-mix(in srgb,var(--sel) 24%,transparent);
+  font-family:Roboto,system-ui,sans-serif;background:var(--bg)}
+body.fsn h1,body.fsn h2,body.fsn h3,body.fsn #load b{font-family:Roboto,system-ui,sans-serif}
+body.fsn:not(.embed) .stage,body.fsn:not(.embed) #load{background:var(--bg)}
+body.fsn .top h1{display:none}body.fsn .top{justify-content:flex-end}
+body.fsn aside{background:var(--bg);border-color:var(--line)}
+body.fsn .tabs{gap:6px;padding:10px 12px;border-bottom:0}
+body.fsn .tabs button{height:34px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--mut);font-size:13px;font-weight:500}
+body.fsn .tabs button[aria-selected=true]{background:var(--accs);border-color:var(--acc);color:var(--ink)}
+body.fsn .tabs #fold{border:0;background:none;width:38px}
+body.fsn .pane{padding:4px 16px calc(20px + env(safe-area-inset-bottom))}
+body.fsn .pane h2{font-size:12px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);margin:20px 2px 8px}
+body.fsn .hint{color:var(--mut);font-size:13px}
+body.fsn .seg{background:none;border:0;padding:0;gap:6px}
+body.fsn .seg button{height:34px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--mut);font-size:13px;padding:0 12px}
+body.fsn .seg button[aria-pressed=true],body.fsn .views #vPose[aria-pressed=true]{background:var(--accs);border-color:var(--acc);color:var(--ink)}
+body.fsn .stage .seg button{background:color-mix(in srgb,var(--bg) 80%,transparent)}
+body.fsn .stage .seg button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 40%,var(--bg))}
+body.fsn .views{gap:4px}body.fsn .views button{padding:0 10px}
+body.fsn .chips{gap:8px}
+body.fsn .chips button,body.fsn .btn{height:34px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--mut);font-size:13px;padding:0 12px}
+body.fsn .chips button:hover,body.fsn .btn:hover{border-color:var(--line)}
+body.fsn .chips button[aria-pressed=true],body.fsn .chips button.on{background:var(--accs);border-color:var(--acc);color:var(--ink)}
+body.fsn .chips .key{height:40px;border:0;border-radius:16px;background:var(--acc);color:#fff;font-weight:600;padding:0 18px}
+body.fsn #sMain,body.fsn #sFr,body.fsn #sReg,body.fsn #sLook,body.fsn #sMove,body.fsn #jSl,body.fsn #top5,body.fsn #info{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 14px}
+body.fsn #top5:empty,body.fsn #jSl:empty,body.fsn #sMove:empty,body.fsn #info:empty{display:none}
+body.fsn #info{padding:14px;margin-bottom:12px}
+body.fsn #info h2{font-size:20px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink);margin:0 0 2px}
+body.fsn .sl{grid-template-columns:96px minmax(0,1fr) 48px;font-size:14px}
+body.fsn input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--acc),var(--acc)) var(--o,0)/var(--w,0%) 100% no-repeat var(--accs)}
+body.fsn input[type=range]::-webkit-slider-thumb{width:20px;height:20px;margin-top:-8px;background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,transparent)}
+body.fsn select,body.fsn #q{background:transparent;border:1px solid var(--line);border-radius:12px;color:var(--ink)}
+body.fsn select:focus,body.fsn #q:focus{outline:0;border-color:var(--acc)}
+body.fsn .mt i,body.fsn .m i{background:var(--up)}
+body.fsn #list h3 button{color:var(--sel)}
+body.fsn .m:hover{background:var(--up)}body.fsn .m.on{background:var(--sels)}
+body.fsn #chip{background:color-mix(in srgb,var(--card) 94%,transparent);border-color:var(--sel);border-radius:999px}
+body.fsn #chip #chipF{border-color:var(--line);border-radius:999px}body.fsn #chip #chipF[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+body.fsn :focus-visible{outline-color:var(--acc)}
+
 </style></head><body>
 <main class="app" id="app">
 <section class="stage" id="stage" aria-label="Figure">
@@ -1933,6 +1974,7 @@ function keptBuilt(core,skin){if(!window.FSN_BAKE)return;const{buf,worst}=keptPa
      deep       true: the muscles that cover others are left out
      focus      {ids:[...], yaw, snap, face}: the camera turns to these muscles (from the side of muscle [face]); {ids:[]}: the whole body
      background '#rrggbb' behind the figure
+     theme      the app's colours for the editor: {bg, card, up, line, ink, mut, acc, sel} as CSS colours
      controls   {layers, views}: show the layer switch and the camera buttons over the figure
      pickable   whether a tap names the muscle under it
      paused     stop drawing while the figure is off screen
@@ -1988,6 +2030,7 @@ function setControls(c){EMB.ctl=c||{};document.body.classList.toggle('show-layer
 FSN.set=o=>{if(!o)return;if(typeof o=='string')o=JSON.parse(o);
   if(o.mode)setMode(o.mode);
   if(o.background)document.documentElement.style.setProperty('--embg',o.background);
+  if(o.theme)for(const k in o.theme)document.body.style.setProperty('--'+k,o.theme[k]);
   if('controls'in o)setControls(o.controls);
   if(o.avatar){const s=typeof o.avatar=='string'?JSON.parse(o.avatar):o.avatar;if(JSON.stringify(s)!=savedNow())applySaved(s,!ready)}
   if(o.layer&&o.layer!=opt.layer)setLayer(o.layer);
@@ -2006,7 +2049,7 @@ FSN.state=()=>({ready,mode:EMB.on?'embed':'editor',layer:opt.layer,avatar:savedN
 function embTap(id){if(EMB.pickable)post({type:'tap',id:id||null})}
 function embReady(){if(EMB.tint&&tintMap)setTint(tintMap,tintDef);if(FSN.pend){const m=FSN.pend;FSN.pend=null;setMotion(m)}post({type:'ready'})}
 function embError(m){post({type:'error',message:String(m)})}
-if(EMB.host)setMode('embed');
+if(EMB.host){document.body.classList.add('fsn');setMode('embed')}
 /* ---------- movements from the app ----------
    The app plans each exercise on its own (the same skeleton, joint by joint) and sends, frame by frame: the joint angles, where the
    pelvis is in the room (lying on a bench, hanging from a bar, kneeling...), the equipment, what the body rests on, the weights and

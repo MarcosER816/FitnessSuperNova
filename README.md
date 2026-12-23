@@ -63,7 +63,7 @@ arms and legs do not pass through the body.
   `FSNHost`: ready, taps (the app turns them into muscles of its catalogue) and errors. The screen shown last has
   the view; when it leaves, the screen under it gets it back. A lost graphics context reloads the page.
 - **Your avatar:** Settings → My avatar opens the generator's whole editor: sex, height and proportions, muscle per
-  region, body fat and where it sits, skin tone. Avatars have no hair. It is saved in the app's data (`Prefs.avatar`), so it is in
+  region, body fat and where it sits, skin tone. Avatars have no hair. The editor wears the app's look (its colours, pill chips, cards, sliders), sent as `FSN.set({theme})`. It is saved in the app's data (`Prefs.avatar`), so it is in
   backups and exports, and every 3D view shows it.
 - **Colours:** the app's colours change only the muscles' red: the fibers, the borders and the light stay. Each
   muscle in the catalogue has its own colour (`Muscle.color`) and a shade (`Muscle.shade`, 0–4). By default the
