@@ -31,9 +31,13 @@ fun NativeBody3D(
     onTap: (String?) -> Unit = {},
 ) {
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) { AvatarEngine.warm(ctx) }
+    LaunchedEffect(Unit) { AvatarEngine.warm(ctx); AvatarEngine.avatarChanged() }
     val status = AvatarEngine.status
     val holder = remember { arrayOfNulls<AvatarView>(1) }
+    // the movement, as the page would get it
+    val mot = remember(props.motion, props.motionKg, props.frameMotion) {
+        props.motion?.let { b -> Mot.parse(com.fitnesssupernova.anim.AvatarMotion.json(b, "m${System.identityHashCode(b)}-${props.motionKg}-${props.frameMotion}", kg = props.motionKg, frame = props.frameMotion, snap = true)) }
+    }
     Box(modifier.background(Color(props.background))) {
         AndroidView(
             modifier = Modifier.matchParentSize(),
@@ -46,11 +50,10 @@ fun NativeBody3D(
                 if (m != null) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 onTap(m?.id)
             }
-            if (status == AvatarEngine.Status.READY) v.apply(props)
+            if (status == AvatarEngine.Status.READY) { v.motion(mot); v.apply(props) }
         }
         when (status) {
-            AvatarEngine.Status.READY -> if (props.motion != null) Text("native engine (beta): movements come next", color = Color(0x99FFFFFF), fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp))
+            AvatarEngine.Status.READY -> {}
             AvatarEngine.Status.ERROR -> Text("3D body could not load: ${AvatarEngine.error}", color = Color.Gray, fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center).padding(16.dp))
             else -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(0x66FFFFFF))

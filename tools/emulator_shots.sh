@@ -10,10 +10,10 @@ shot() {
   adb logcat -c
   adb shell am start -W -n com.fitnesssupernova/.AvatarDemoActivity "$@"
   for i in $(seq 1 90); do
-    if adb logcat -d -s Avatar:* | grep -q "native avatar ready\|native avatar failed"; then break; fi
+    if adb logcat -d -s Avatar:* | grep -q "avatar drawn\|native avatar failed"; then break; fi
     sleep 2
   done
-  sleep 6
+  sleep 4
   adb exec-out screencap -p > "$out/$name.png"
   adb logcat -d > "$out/$name.log"
   grep -E " Avatar  :|AndroidRuntime|FATAL" "$out/$name.log" | head -40
@@ -24,3 +24,10 @@ shot skin --es layer skin
 shot fat --es layer fat
 shot deep --ez deep true --ez anatomy true
 shot chest --es group CHEST --es blink pecs
+shot fem_skin --es layer skin --es body fem
+shot fem_fat --es layer fat --es body fem
+shot big --ez anatomy true --es body big --ef yaw 0
+shot bench --es motion "Bench\ press"
+shot squat --es motion Squat --es body fem --es layer skin
+shot curl --es motion "Biceps\ curl" --ez anatomy true
+shot pullup --es motion Pull-up

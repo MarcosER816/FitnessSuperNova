@@ -6,7 +6,7 @@ const b64=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='
 FSN.dump=(o={})=>{if(!ready)return null;if(o.avatar)applySaved(typeof o.avatar=='string'?JSON.parse(o.avatar):o.avatar);
   if(o.layer)setLayer(o.layer);
   if(o.raw){GLIDE.on=false;BONES.forEach(b=>{b.a={x:0,y:0,z:0};b.bend=0});for(const k in o.angles||{})Object.assign(BONES[BI[k]].a,o.angles[k]); // a pose as it is: no collisions, no effort, no jiggle
-    solveFK();plantToes();solveFibers();ACTV.fill(0);for(const r of ROWS){r.jig=null;r.act=undefined}}
+    solveFK();plantToes();solveFibers();ACTV.fill(0);sagO.fill(0);for(const r of ROWS){r.jig=null;r.act=undefined;r.fo=undefined;r.ff=undefined}}
   updateBody();pushRows();const U=skinU(SKIN);updateSkin(SKIN);skinFor='';
   const out={GLH,NU,NV,GW,NR,NB,PW,SW,SM,AOS,FOV,NEAR,FARZ,TONES,HAIRS,S0,E0,W0,H0,K0,A0,HU,HN,HL,HW,GRIP,
     build:JSON.parse(JSON.stringify(build)),opt:{...opt},cam:{...cam},light:{...light},skinU:U,tissue:tissue(),

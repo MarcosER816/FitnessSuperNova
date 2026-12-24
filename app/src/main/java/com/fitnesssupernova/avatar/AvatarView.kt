@@ -45,6 +45,11 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
         val blink: Triple<String, Int, Int>? = null,
     )
 
+    /** the movement this view plays (null: the figure stands) and when it started */
+    @Volatile var mot: Mot? = null
+    var motT0 = 0L
+    private var framed: DoubleArray? = null
+
     var onPick: (String?) -> Unit = {}
     private var props: BodyProps? = null
     private var focusKey: String? = null
@@ -84,6 +89,34 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
 
     // ---------- what to show ----------
     /** the app's props, as Avatar.payload sends them to the page */
+    /** the movement to play (its JSON from anim/AvatarMotion.kt) */
+    fun motion(m: Mot?) {
+        if (m?.key == mot?.key) return
+        mot = m; motT0 = System.nanoTime()
+        if (m == null) { framed = null; if (shown) fit(null, null) }
+        else if (m.frame && m.view.size >= 5) frameView(m.view, m.snap || !shown)
+        dirty = true; shDirty = true
+        AvatarEngine.wake()
+    }
+
+    /** the camera takes in the whole movement from its best side (frameView in 75_motion.js) */
+    private fun frameView(v: DoubleArray, snap: Boolean) {
+        val m = AvatarEngine.meta ?: return
+        val L = framed
+        val moved = L == null || abs(L[0] - v[0]) + abs(L[1] - v[1]) + abs(L[2] - v[2]) > .15 || v[3] / L[3] < .83 || v[3] / L[3] > 1.2
+        val turned = L == null || abs(L[4] - v[4]) > .01
+        if (!moved && !turned && !snap) return
+        framed = v
+        val aspect = width.toFloat() / max(1, height)
+        val half = min(m.FOV / 2, kotlin.math.atan(tan(m.FOV / 2) * aspect))
+        val H = opts.height / 180f
+        synchronized(lock) {
+            if (moved || snap) { goal.tx = v[0].toFloat(); goal.ty = v[1].toFloat() * H.coerceIn(.9f, 1.1f); goal.tz = v[2].toFloat(); goal.dist = (v[3].toFloat() * H * .95f / sin(half)).coerceIn(.8f, 7f); goal.el = .12f }
+            if (turned || snap) goal.az = nearAz(v[4].toFloat())
+            if (snap) opts.cam.set(goal)
+        }
+    }
+
     fun apply(p: BodyProps) {
         val m = AvatarEngine.meta
         props = p
@@ -108,7 +141,7 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
         // the camera: to the focused group, or the whole body from the asked side on first show
         val face = p.blink ?: p.selected?.takeIf { !shown }
         val fk = p.focusGroup?.let { "${it.name}/${p.blink}" } ?: ""
-        if (focusKey != fk) {
+        if (focusKey != fk && !(p.focusGroup == null && mot != null && p.frameMotion)) {
             focusKey = fk
             val ids = p.focusGroup?.let { g -> MuscleCatalog.inGroup(g).map { it.id } } ?: emptyList()
             flyTo(ids, if (p.focusGroup == null && !shown) initialYaw else null, !shown, face)
@@ -144,16 +177,8 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
         return a
     }
 
-    /** the skin passes for this view's layer (the build's own settings come with the frame) */
-    fun skinU(): SkinU {
-        val u = AvatarEngine.meta!!.skinU
-        val tis = opts.breast && opts.fem > .5f && opts.layer == LAYER_MUSCLE
-        return SkinU(u.uDf, u.uFat, u.uEv, if (tis) floatArrayOf(0f, 0f, 0f) else u.uFc, u.uFem, u.uPush, u.uBust, u.uPl, u.uBend, u.uBend2, u.steps,
-            when (opts.layer) { LAYER_MUSCLE -> if (tis) .0004f else .012f; "skin" -> .0016f; else -> .0004f }, u.uSag)
-    }
-
     /** the blinking muscle needs every frame */
-    fun live() = look.blink != null
+    fun live() = look.blink != null || (mot?.frames ?: 0) > 1
 
     // ---------- camera ----------
     /** one frame of the camera easing to its goal; true while it moves */

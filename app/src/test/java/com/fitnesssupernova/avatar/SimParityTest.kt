@@ -21,6 +21,9 @@ class SimParityTest {
 
     private class Scene(val meta: JsonObject, val arr: Fsnb)
 
+    private val body by lazy { Fsnb(java.nio.ByteBuffer.wrap(java.util.zip.GZIPInputStream(File("src/main/assets/avatar/body.bin.gz").inputStream()).use { it.readBytes() })) }
+    private val meta by lazy { AvatarMeta.parse(File("src/main/assets/avatar/native.json").readText()) }
+
     private fun scene(name: String): Scene {
         val dir = File("src/test/resources/native")
         return Scene(Json.parseToJsonElement(File(dir, "$name.json").readText()).jsonObject, Fsnb.of(File(dir, "$name.bin").readBytes()))
@@ -48,6 +51,25 @@ class SimParityTest {
         return fb
     }
 
+    /** the same through AvatarSim, with the skin's CPU half */
+    private fun runSim(s: Scene): AvatarSim {
+        val bj = body.ints("skin", "bJ")
+        val sim = AvatarSim(st, meta, body.floatArray("skin", "O0"), IntArray(bj.capacity()) { bj.get(it) }, body.floatArray("skin", "bW"), FloatArray(0))
+        val b = s.meta["build"]!!.jsonObject
+        val av = """{"b":$b,"tone":${s.meta["opt"]!!.jsonObject["tone"]}}"""
+        sim.applySaved(av)
+        sim.layer = s.meta["opt"]!!.jsonObject["layer"]!!.jsonPrimitive.content
+        for ((i, e) in s.meta["bones"]!!.jsonArray.withIndex()) {
+            val a = e.jsonObject["a"]!!.jsonObject
+            fun g(k: String) = a[k]?.jsonPrimitive?.double ?: 0.0
+            sim.sk.bones[i].a = Ang(g("x"), g("y"), g("z"), g("g")); sim.sk.bones[i].bend = 0.0
+        }
+        sim.pose()
+        sim.fb.ACTV.fill(0f)
+        sim.fb.buildGrid(); sim.skinCpu()
+        return sim
+    }
+
     private fun worst(a: FloatArray, b: FloatArray): Pair<Double, Int> {
         var w = 0.0; var at = -1
         for (i in a.indices) { val d = abs(a[i] - b[i].toDouble()); if (d > w || d.isNaN()) { w = d; at = i } }
@@ -59,6 +81,10 @@ class SimParityTest {
         val fb = run(s)
         val out = StringBuilder()
         var ok = true
+        fun cmp2(k: String, mine: FloatArray, ref: FloatArray) {
+            val (w, _) = worst(mine, ref)
+            if (mine.size != ref.size || !(w <= 1e-6)) { ok = false; out.append("$name $k ${mine.toList()} vs ${ref.toList()}\n") }
+        }
         fun cmp(k: String, mine: FloatArray, tol: Double) {
             val ref = s.arr.floatArray("d", k)
             assertTrue("$name $k size ${mine.size} vs ${ref.size}", mine.size == ref.size)
@@ -71,6 +97,15 @@ class SimParityTest {
         cmp("XN", fb.XN, 2e-3)
         cmp("GRID", fb.GRID, 5e-4)
         cmp("STR", fb.STR, 2e-3)
+        val sim = runSim(s)
+        cmp("GRID", sim.fb.GRID, 5e-4)
+        cmp("DEL", sim.DEL, 5e-4)
+        cmp("FAT", sim.FAT, 5e-4)
+        // the skin passes' settings
+        val U = sim.skinU(); val R = AvatarMeta.skinU(s.meta["skinU"]!!.jsonObject)
+        for ((k, a, b) in listOf(Triple("uDf", U.uDf, R.uDf), Triple("uFc", U.uFc, R.uFc), Triple("uBust", U.uBust, R.uBust), Triple("uPl", U.uPl, R.uPl), Triple("uBend", U.uBend, R.uBend),
+            Triple("uBend2", U.uBend2, R.uBend2), Triple("misc", floatArrayOf(U.uFat, U.uEv, U.uFem, U.uPush, U.uOff), floatArrayOf(R.uFat, R.uEv, R.uFem, R.uPush, R.uOff)))) cmp2("$k", a, b)
+        if (U.steps.size != R.steps.size || U.steps.indices.any { !U.steps[it].contentEquals(R.steps[it]) }) { ok = false; out.append("$name steps differ\n") }
         println(out)
         assertTrue(out.toString(), ok)
     }

@@ -14,6 +14,7 @@ import com.fitnesssupernova.gl.BodyProps
 /**
  * The native avatar alone, set up from the intent (debug builds), so CI can take screenshots of it on an emulator:
  *   adb shell am start -n com.fitnesssupernova/.AvatarDemoActivity --es layer skin --ez deep true --es group CHEST --es blink bic
+ *   (--es motion "Bench press": a movement of anim/Presets.kt; --es body fem|big: another build)
  */
 class AvatarDemoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,6 +27,7 @@ class AvatarDemoActivity : ComponentActivity() {
             blink = i.getStringExtra("blink"),
             anatomy = i.getBooleanExtra("anatomy", false),
             effort = i.getBooleanExtra("effort", false),
+            motion = i.getStringExtra("motion")?.let { com.fitnesssupernova.anim.Baker.bake(com.fitnesssupernova.anim.Presets.all.getValue(it), emptyMap()) },
             colors = if (i.getBooleanExtra("status", false)) mapOf("bic" to 0xFF22C55E.toInt(), "pecs" to 0xFFEF4444.toInt(), "pecc" to 0xFFEF4444.toInt(), "rect" to 0xFFF59E0B.toInt()) else emptyMap(),
         )
         val yaw = i.getFloatExtra("yaw", .6f)
@@ -33,6 +35,13 @@ class AvatarDemoActivity : ComponentActivity() {
             NativeBody3D(props, Modifier.fillMaxSize(), initialYaw = yaw, onTap = { Log.i("Avatar", "tap $it") })
         }
         AvatarEngine.debug = true
+        // a body to show: none (the standard one) or a preset
+        val body = when (i.getStringExtra("body")) {
+            "fem" -> """{"b":{"fem":1,"bust":60,"mass":40,"fat":25,"place":30,"fr":{"height":168,"shoulders":-10,"hips":20,"torso":0,"legs":10,"arms":0,"head":0},"reg":{"glutes":30}},"tone":0.55}"""
+            "big" -> """{"b":{"fem":0,"mass":90,"fat":10,"place":0,"fr":{"height":190,"shoulders":50,"hips":0,"torso":0,"legs":0,"arms":0,"head":0},"reg":{"chest":60,"arms":70,"back":50}},"tone":0.15}"""
+            else -> null
+        }
+        AvatarEngine.avatarJson = { body }
         AvatarEngine.warm(this)
     }
 }

@@ -383,6 +383,39 @@ class AvatarGpu(private val m: AvatarMeta) {
     private var paSet = false
 
     /** bones and fiber grid in, then the core, muscles (and dumbbells) are posed */
+    /** the equipment of a movement: boxes and cylinders placed on the CPU (AvatarSim.propUpdate) */
+    var PROP: Part? = null
+        private set
+    private var propOf: AvatarSim.Props? = null
+    fun setProps(P: AvatarSim.Props?) {
+        if (P === propOf) { P?.let { updateProps(it) }; return }
+        propOf = P
+        PROP?.let { o -> glDeleteBuffers(1, intArrayOf(o.out), 0); o.va.values.forEach { glDeleteVertexArrays(1, intArrayOf(it), 0) }; o.rows.takeIf { it != 0 }?.let { glDeleteBuffers(1, intArrayOf(it), 0) }; o.tmp.takeIf { it != 0 }?.let { glDeleteBuffers(1, intArrayOf(it), 0) }; o.nb.takeIf { it != 0 }?.let { glDeleteBuffers(1, intArrayOf(it), 0) } }
+        PROP = null
+        if (P == null) return
+        val nv = P.nv
+        val o = Part(nv, nv, nv, null)
+        o.out = newBuf(); glBindBuffer(GL_ARRAY_BUFFER, o.out); glBufferData(GL_ARRAY_BUFFER, nv * 48, null, GL_DYNAMIC_DRAW)
+        o.rows = vbo(fill(nv, -1f)); o.tmp = vbo(direct(P.C))
+        o.nb = elements(ints(IntArray(nv) { it }))
+        for (p in listOf(pMain, pDepth, pPick)) {
+            val v = newVao(); glBindVertexArray(v)
+            for (k in 0 until 3) attr(p, "a$k", o.out, 4, 48, k * 16)
+            attr(p, "aRow", o.rows, 1); attr(p, "aC", o.tmp, 4)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, o.nb)
+            o.va[p] = v
+        }
+        glBindVertexArray(0)
+        PROP = o
+        updateProps(P)
+    }
+    private fun updateProps(P: AvatarSim.Props) {
+        val o = PROP ?: return
+        glBindBuffer(GL_ARRAY_BUFFER, o.out); glBufferSubData(GL_ARRAY_BUFFER, 0, P.D.size * 4, direct(P.D))
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        shDirty = true
+    }
+
     fun updateBody(f: AvatarFrame, kg: Boolean) {
         skinFor = ""
         if (!paSet) { fillTex(tP, f.PA); paSet = true }
@@ -568,6 +601,7 @@ class AvatarGpu(private val m: AvatarMeta) {
             glUniform1f(pDepth["uHf"], if (cover && v.half && !veil && main) 1f else 0f)
             if (no) { noRow(pDepth); drawPart(SKIN, pDepth, v.fem) } else for (o in parts) drawPart(o, pDepth, v.fem)
             if (v.kg) drawPart(GRP, pDepth, v.fem)
+            PROP?.let { drawPart(it, pDepth, v.fem) }
         }
         if (shDirty && v.sh) {
             glBindFramebuffer(GL_FRAMEBUFFER, shF); glViewport(0, 0, m.SM, m.SM); glClear(GL_DEPTH_BUFFER_BIT)
@@ -617,6 +651,7 @@ class AvatarGpu(private val m: AvatarMeta) {
         glUniform1f(u["uHf"], if (cover && v.half && !veil) 1f else 0f); glUniform1i(u["uK"], 0)
         if (mus) for (o in parts) drawPart(o, pMain, v.fem)
         if (v.kg) { glUniform1f(u["uEff"], 0f); drawPart(GRP, pMain, v.fem) }
+        PROP?.let { glUniform1f(u["uEff"], 0f); glUniform1f(u["uHf"], 0f); drawPart(it, pMain, v.fem) }
         if (tis) drawSkin(v, VP, LVP, "fat", false, true)
         if (shell) drawSkin(v, VP, LVP, if (cover) lay else "line", veil, false)
         if (!inside) floor()

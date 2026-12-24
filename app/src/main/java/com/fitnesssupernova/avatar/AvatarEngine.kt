@@ -44,6 +44,13 @@ object AvatarEngine {
 
     var meta: AvatarMeta? = null
         private set
+    private var sim: AvatarSim? = null
+    /** the user's saved avatar (Prefs.avatar), as the app keeps it */
+    var avatarJson: () -> String? = { null }
+    private var applied: String? = null
+    /** the frame on the GPU now */
+    private var shownFrame: AvatarFrame? = null
+    private var drawn = 0
     private var gpu: AvatarGpu? = null
     private var rest: AvatarFrame? = null
     private val views = ArrayList<AvatarView>()
@@ -73,10 +80,18 @@ object AvatarEngine {
             val g = AvatarGpu(m)
             g.debug = debug
             g.build(body)
-            val f = AvatarFrame.from(r, m.skinU)
+            val t1 = SystemClock.elapsedRealtime()
+            // the simulation: skeleton, fibers and the skin's CPU half, on the user's own avatar
+            val st = kotlinx.serialization.json.Json.parseToJsonElement(ctx.assets.open("avatar/sim.json").use { String(it.readBytes()) }) as kotlinx.serialization.json.JsonObject
+            val bj = body.ints("skin", "bJ")
+            val s = AvatarSim(st, m, body.floatArray("skin", "O0"), IntArray(bj.capacity()) { bj.get(it) }, body.floatArray("skin", "bW"), r.floatArray("d", "PA"))
+            val saved = avatarJson()
+            s.applySaved(saved); s.pose()
+            applied = saved
+            val f = s.frame()
             g.updateBody(f, false)
-            meta = m; gpu = g; rest = f
-            Log.i("Avatar", "native avatar ready in ${SystemClock.elapsedRealtime() - t0} ms")
+            meta = m; gpu = g; rest = f; sim = s; shownFrame = f
+            Log.i("Avatar", "native avatar ready in ${SystemClock.elapsedRealtime() - t0} ms (simulation ${SystemClock.elapsedRealtime() - t1} ms)")
             main.post { status = Status.READY; error = null }
             tick()
         } catch (e: Throwable) {
@@ -159,21 +174,55 @@ object AvatarEngine {
         Choreographer.getInstance().postFrameCallback(frameCb)
     }
 
+    /** the saved avatar changed (the editor): build the figure again */
+    fun avatarChanged() = gl.post {
+        val s = sim ?: return@post
+        val g = gpu ?: return@post
+        val j = avatarJson()
+        if (j == applied) return@post
+        applied = j
+        EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)
+        s.setMotion(null)
+        s.applySaved(j); s.pose()
+        val f = s.frame()
+        g.updateBody(f, false); g.setProps(null)
+        rest = f; shownFrame = f
+        g.skinFor = ""
+        for (v in views) { v.dirty = true; v.shDirty = true }
+        tick()
+    }
+
     private fun frame(ns: Long) {
         val g = gpu ?: return
-        val f = rest ?: return
+        if (rest == null) return
+        val s = sim ?: return
         val dt = if (lastNs == 0L) .016f else ((ns - lastNs) / 1e9f).coerceIn(.004f, .05f)
         lastNs = ns
         var more = false
         for (v in views.toList()) {
             if (v.egl == EGL14.EGL_NO_SURFACE || v.opts.w < 2 || v.opts.h < 2) continue
             val moving = v.step(dt)
-            if (!(moving || v.dirty)) continue
+            if (!(moving || v.dirty || v.live())) continue
             if (!EGL14.eglMakeCurrent(display, v.egl, v.egl, context)) { dropSurface(v); continue }
             if (last !== v) { g.lost(); last = v }
+            // the body this view shows: standing, or its movement at this moment
+            val m = v.mot
+            val f = if (m == null) rest!! else {
+                if (s.mot !== m) { s.setMotion(m); g.setProps(s.props) }
+                s.motionPose((ns - v.motT0) / 1e9)
+                s.pose(); s.propUpdate()
+                s.frame().also { g.setProps(s.props) }
+            }
+            if (f !== shownFrame) { g.updateBody(f, m != null && (m.holdL > 0 || m.holdR > 0)); shownFrame = f; if (m == null) g.setProps(null) }
+            v.opts.kg = m != null && (m.holdL > 0 || m.holdR > 0)
             if (v.shDirty) { g.shDirty = true; v.shDirty = false }
+            v.opts.fem = s.build.fem.toFloat(); v.opts.height = s.build.fr["height"]!!.toFloat()
+            v.opts.tone = s.look.tone.toFloat(); v.opts.breast = s.look.breast; v.opts.fib = s.look.fib; v.opts.sh = s.look.sh
+            s.layer = v.opts.layer
             g.pushRows(v.dyn(f))
-            g.draw(v.opts, f, v.skinU())
+            val td = SystemClock.elapsedRealtime()
+            g.draw(v.opts, f, s.skinU())
+            if (debug && drawn < 3) { android.opengl.GLES30.glFinish(); drawn++; Log.i("Avatar", "avatar drawn: ${v.opts.layer} in ${SystemClock.elapsedRealtime() - td} ms") }
             EGL14.eglSwapBuffers(display, v.egl)
             v.dirty = false
             v.pending?.let { (x, y) -> v.pending = null; val r = g.pick(v.opts, x, y); main.post { v.picked(r) } }
