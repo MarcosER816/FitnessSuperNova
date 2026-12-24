@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- debug builds only: the native avatar on its own, for screenshots on an emulator (.github/workflows) -->
+        <activity android:name=".AvatarDemoActivity" android:exported="true" android:theme="@style/Theme.FitnessSuperNova" />
+    </application>
+</manifest>

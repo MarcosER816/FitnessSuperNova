@@ -168,6 +168,16 @@ fun SettingsHome() {
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
             }
         }
+        CardBox(Modifier.fillMaxWidth().entrance(2)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Native 3D engine (beta)", color = p.text, style = MaterialTheme.typography.titleMedium)
+                    Dim("Draws the 3D body with the app's own OpenGL renderer instead of the web page. Still being built: for now it shows the standard body standing, with colours, layers, the deep view and taps.")
+                }
+                Switch(prefs.nativeAvatar, { haptic(false); app.repo.setPrefs(prefs.copy(nativeAvatar = it)); app.notify(if (it) "3D body now drawn natively (beta)" else "3D body drawn by the web page again", NoticeKind.INFO) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
+            }
+        }
         NavRow(Icons.Filled.Person, "My avatar", if (prefs.avatar == null) "Shape the 3D body: sex, height, proportions, muscle, fat and skin" else "Your own body, shown in every 3D view", 3) { app.nav.push(Route.Avatar()) }
         NavRow(Icons.Filled.CalendarMonth, "Weekly routine", "Plan each day and check recovery conflicts", 3) { app.nav.push(Route.WeeklyPlan()) }
         NavRow(Icons.Filled.Healing, "Injuries", "Mark injured muscles on the body", 4) { app.nav.push(Route.Injuries()) }

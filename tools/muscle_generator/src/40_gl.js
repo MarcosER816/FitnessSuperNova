@@ -1,10 +1,10 @@
 /* ---------- WebGL ---------- */
 const cv=$('#gl'),gl=cv.getContext('webgl2',{antialias:true,premultipliedAlpha:true,alpha:true,powerPreference:'high-performance'});
 if(!gl){$('#load').innerHTML='<div><b>WebGL 2 is not available</b>This figure needs a browser with WebGL 2.</div>';throw new Error('no webgl2')}
-const program=(vs,fs,tf)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,'#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;\n'+s);gl.compileShader(sh);
+const GLH='#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DArray;\n',SRC=[];const program=(vs,fs,tf)=>{const p=gl.createProgram();SRC.push({vs,fs,tf:tf||null});for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,GLH+s);gl.compileShader(sh);
     if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh)}
   if(tf)gl.transformFeedbackVaryings(p,tf,gl.INTERLEAVED_ATTRIBS);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
-  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name.replace('[0]','')]=gl.getUniformLocation(p,a.name)}return{p,u}};
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name.replace('[0]','')]=gl.getUniformLocation(p,a.name)}return{p,u,src:SRC[SRC.length-1]}};
 // data textures: 1 bones, 2 fiber grid, 3 fixed muscle parameters, 4 live muscle values
 const dataTex=(unit,w,h)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,null);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);return{t,unit,w,h}};
 const fillTex=(T,a)=>{gl.activeTexture(gl.TEXTURE0+T.unit);gl.bindTexture(gl.TEXTURE_2D,T.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T.w,T.h,gl.RGBA,gl.FLOAT,a)};
@@ -149,8 +149,9 @@ const bustC=()=>{const T=[[4,.42],[12,.68],[21,1],[28,1.22],[36,1.46],[45,1.72]]
 // her hips, outer thighs, flanks and calves: 1 at 21% body fat, next to nothing on a very lean body; up says how strongly they go on growing above that
 const femG=up=>{const f=build.fat;return f<21?.06+.94*Math.pow(clamp((f-4)/17,0,1),1.15):1+up*(f-21)/12};
 const sagO=[0,0,0]; // fat swinging behind the movement
+let MUS_PA=null;
 function musclePart(){const UA=[],RW=[],I=[],LO=[],PA=new Float32Array(NR*PW*4);
-  for(const r of ROWS){const d=r.d,q=.0055,nu=2*Math.round(clamp(r.L0/q,10,72)/2),na=2*Math.round(clamp((r.wm*2+.012)*2/(r.sheet?.0052:.0048),12,56)/2),b0=RW.length;
+  for(const r of ROWS){const d=r.d,q=.0055,nu=2*Math.round(clamp(r.L0/q,10,72)/2),na=2*Math.round(clamp((r.wm*2+.012)*2/(r.sheet?.0052:.0048),12,56)/2),b0=RW.length;r.nu=nu;r.na=na;
     for(let i=0;i<=nu;i++){const t=i/nu,u=t<.5?.5*Math.pow(2*t,1.12):1-.5*Math.pow(2-2*t,1.12);for(let a=0;a<na;a++){UA.push(u,(a+.5)/na*2*Math.PI);RW.push(r.i)}}
     // sign of the outward side
     const F=r.F,j=NU>>1;let sg;if(r.sheet){const m=2,T=sub(F[m][j+1],F[m][j-1]),S=sub(F[4][j],F[0][j]),n=[0,1,2].map(k=>RN[(FIB[r.f0+m].n0+j)*3+k]);sg=dot(cross(T,S),n)>0?1:-1}else sg=-1;
@@ -158,7 +159,7 @@ function musclePart(){const UA=[],RW=[],I=[],LO=[],PA=new Float32Array(NR*PW*4);
     for(let i=0;i<nu;i+=2)for(let a=0;a<na;a+=2){const p=b0+i*na+a,n=b0+i*na+(a+2)%na;LO.push(p,p+2*na,n,n,p+2*na,n+2*na)} // coarser copy for shadows and shading
     const o=r.i*PW*4,V=[0,.25,.5,.75,1],L=r.L0;
     PA.set([d.sq||(r.sheet?3:2.15),d.bot||(r.sheet?.16:.8),d.gr||0,d.bn||0, d.bg||(d.bn?.05:0),d.bf||0,d.tg||0,d.ga||0, sg,L,r.wm,r.ten?1:0, ...[0,1,2,3].map(k=>d.bands&&d.bands[k]||0), ...V.slice(0,4).map(v=>taOf(d,v)), ...V.slice(0,4).map(v=>tbOf(d,v)), taOf(d,1),tbOf(d,1),d.pn||0,0, ],o)}
-  fillTex(tP,PA);const n=RW.length;return part(pMus,[['aUA',new Float32Array(UA),2],['aRow',new Float32Array(RW),1]],new Float32Array(RW),new Float32Array(n*4),new Uint32Array(I),new Uint32Array(LO))}
+  fillTex(tP,PA);MUS_PA=PA;const n=RW.length;return part(pMus,[['aUA',new Float32Array(UA),2],['aRow',new Float32Array(RW),1]],new Float32Array(RW),new Float32Array(n*4),new Uint32Array(I),new Uint32Array(LO))}
 
 /* ---------- matrices ---------- */
 function mul4(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s}return o}

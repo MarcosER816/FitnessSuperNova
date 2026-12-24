@@ -1,0 +1,189 @@
+package com.fitnesssupernova.avatar
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.Choreographer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.GZIPInputStream
+import kotlin.math.exp
+
+/**
+ * The app's own avatar renderer: one GL thread with one OpenGL ES 3 context that every [AvatarView] on screen shares, so the
+ * figure is loaded onto the GPU once. Views hand over their SurfaceTexture; each frame, every view that needs one is drawn.
+ */
+object AvatarEngine {
+    enum class Status { IDLE, LOADING, READY, ERROR }
+
+    var status by mutableStateOf(Status.IDLE)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    private val thread by lazy { HandlerThread("avatar-gl").also { it.start() } }
+    val gl: Handler by lazy { Handler(thread.looper) }
+    private val main = Handler(Looper.getMainLooper())
+
+    private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var context: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var config: EGLConfig? = null
+    private var pbuffer: EGLSurface = EGL14.EGL_NO_SURFACE
+
+    var meta: AvatarMeta? = null
+        private set
+    private var gpu: AvatarGpu? = null
+    private var rest: AvatarFrame? = null
+    private val views = ArrayList<AvatarView>()
+    private var last: AvatarView? = null
+    private var ticking = false
+    private var lastNs = 0L
+    private var appCtx: Context? = null
+
+    /** load everything on the GL thread (once) */
+    fun warm(ctx: Context) {
+        appCtx = ctx.applicationContext
+        if (status != Status.IDLE) return
+        status = Status.LOADING
+        gl.post { load() }
+    }
+
+    private fun load() {
+        try {
+            val t0 = SystemClock.elapsedRealtime()
+            val ctx = appCtx!!
+            initEgl()
+            val m = AvatarMeta.parse(ctx.assets.open("avatar/native.json").use { String(it.readBytes()) })
+            val body = Fsnb(readAsset(ctx, "avatar/body.bin") ?: readGz(ctx, "avatar/body.bin.gz"))
+            val r = Fsnb(readAsset(ctx, "avatar/rest.bin") ?: error("no rest.bin"))
+            val g = AvatarGpu(m)
+            g.build(body)
+            val f = AvatarFrame.from(r, m.skinU)
+            g.updateBody(f, false)
+            meta = m; gpu = g; rest = f
+            Log.i("Avatar", "native avatar ready in ${SystemClock.elapsedRealtime() - t0} ms")
+            main.post { status = Status.READY; error = null }
+            tick()
+        } catch (e: Throwable) {
+            Log.e("Avatar", "native avatar failed", e)
+            main.post { status = Status.ERROR; error = e.message ?: e.toString() }
+        }
+    }
+
+    private fun readAsset(ctx: Context, name: String): ByteBuffer? = runCatching {
+        ctx.assets.open(name).use { s ->
+            val bytes = s.readBytes()
+            ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN).put(bytes).also { it.position(0) }
+        }
+    }.getOrNull()
+
+    private fun readGz(ctx: Context, name: String): ByteBuffer =
+        GZIPInputStream(ctx.assets.open(name), 1 shl 16).use { s ->
+            val bytes = s.readBytes()
+            ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.LITTLE_ENDIAN).put(bytes).also { it.position(0) }
+        }
+
+    private fun initEgl() {
+        if (context != EGL14.EGL_NO_CONTEXT) return
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val v = IntArray(2)
+        check(EGL14.eglInitialize(display, v, 0, v, 1)) { "EGL did not start" }
+        val ES3 = 0x40 // EGL_OPENGL_ES3_BIT_KHR
+        fun choose(samples: Int): EGLConfig? {
+            val attrs = intArrayOf(
+                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 24,
+                EGL14.EGL_RENDERABLE_TYPE, ES3, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples, EGL14.EGL_NONE,
+            )
+            val c = arrayOfNulls<EGLConfig>(1); val n = IntArray(1)
+            return if (EGL14.eglChooseConfig(display, attrs, 0, c, 0, 1, n, 0) && n[0] > 0) c[0] else null
+        }
+        config = choose(4) ?: choose(0) ?: error("no OpenGL ES 3 on this device")
+        context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+        check(context != EGL14.EGL_NO_CONTEXT) { "no OpenGL ES 3 context" }
+        pbuffer = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+        check(EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)) { "EGL could not make the context current" }
+    }
+
+    // ---------- views ----------
+    fun attach(v: AvatarView) = gl.post { if (v !in views) views.add(v); tick() }
+    fun detach(v: AvatarView) = gl.post {
+        views.remove(v)
+        dropSurface(v)
+        if (last === v) last = null
+    }
+
+    /** a view's SurfaceTexture came (or changed size) */
+    fun surface(v: AvatarView, st: SurfaceTexture?, w: Int, h: Int) = gl.post {
+        if (st == null) { dropSurface(v); return@post }
+        if (v.egl == EGL14.EGL_NO_SURFACE && context != EGL14.EGL_NO_CONTEXT) {
+            v.egl = EGL14.eglCreateWindowSurface(display, config, st, intArrayOf(EGL14.EGL_NONE), 0)
+        }
+        v.opts.w = w; v.opts.h = h
+        v.dirty = true
+        if (last === v) gpu?.lost()
+        tick()
+    }
+
+    private fun dropSurface(v: AvatarView) {
+        if (v.egl != EGL14.EGL_NO_SURFACE) {
+            EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)
+            EGL14.eglDestroySurface(display, v.egl)
+            v.egl = EGL14.EGL_NO_SURFACE
+        }
+    }
+
+    /** ask for frames (any thread) */
+    fun wake() = gl.post { tick() }
+
+    private val frameCb = Choreographer.FrameCallback { ns -> ticking = false; frame(ns) }
+
+    private fun tick() {
+        if (ticking || gpu == null) return
+        ticking = true
+        Choreographer.getInstance().postFrameCallback(frameCb)
+    }
+
+    private fun frame(ns: Long) {
+        val g = gpu ?: return
+        val f = rest ?: return
+        val dt = if (lastNs == 0L) .016f else ((ns - lastNs) / 1e9f).coerceIn(.004f, .05f)
+        lastNs = ns
+        var more = false
+        for (v in views.toList()) {
+            if (v.egl == EGL14.EGL_NO_SURFACE || v.opts.w < 2 || v.opts.h < 2) continue
+            val moving = v.step(dt)
+            if (!(moving || v.dirty)) continue
+            if (!EGL14.eglMakeCurrent(display, v.egl, v.egl, context)) { dropSurface(v); continue }
+            if (last !== v) { g.lost(); last = v }
+            if (v.shDirty) { g.shDirty = true; v.shDirty = false }
+            g.pushRows(v.dyn(f))
+            g.draw(v.opts, f, v.skinU())
+            EGL14.eglSwapBuffers(display, v.egl)
+            v.dirty = false
+            v.pending?.let { (x, y) -> v.pending = null; val r = g.pick(v.opts, x, y); main.post { v.picked(r) } }
+            if (moving || v.live()) more = true
+        }
+        if (more) tick() else lastNs = 0L
+    }
+
+    /** the figure at rest, for the camera (read only) */
+    fun restFrame(): AvatarFrame? = rest
+
+    /** a row picked on the GL thread */
+    fun pick(v: AvatarView, x: Int, y: Int) = gl.post { v.pending = x to y; v.dirty = true; tick() }
+
+    internal fun camK(dt: Float) = 1 - exp(-dt / .09f)
+}

@@ -46,3 +46,42 @@ jobs:
         with:
           name: test-reports
           path: app/build/reports/tests/
+
+  # the app's own avatar renderer (OpenGL ES 3), drawn on an emulator: screenshots and the log, as an artifact
+  avatar-native:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitnesssupernova-debug-apk
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Screenshots on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash tools/emulator_shots.sh apk/app-debug.apk avatar-native
+
+      - name: Upload native avatar shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: avatar-native
+          path: avatar-native/
+          if-no-files-found: ignore

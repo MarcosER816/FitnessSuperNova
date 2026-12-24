@@ -30,7 +30,8 @@ class MainActivity : ComponentActivity() {
         val repo = vm.state.repo
         com.fitnesssupernova.gl.Avatar.load = { repo.value.prefs.avatar }
         com.fitnesssupernova.gl.Avatar.save = { j -> repo.update { it.copy(prefs = it.prefs.copy(avatar = j)) } }
-        com.fitnesssupernova.gl.Avatar.warm(this)
+        com.fitnesssupernova.gl.Avatar.native = { repo.value.prefs.nativeAvatar }
+        if (repo.value.prefs.nativeAvatar) com.fitnesssupernova.avatar.AvatarEngine.warm(this) else com.fitnesssupernova.gl.Avatar.warm(this)
         setContent { App(vm.state) }
     }
 

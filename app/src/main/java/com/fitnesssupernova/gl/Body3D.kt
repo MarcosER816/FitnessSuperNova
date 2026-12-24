@@ -57,6 +57,8 @@ object Body3DConfig {
  * taps, "ready" and errors back through FSNHost; the avatar the user shapes in the editor is kept in the app's data.
  */
 object Avatar {
+    /** the user chose the app's own renderer (avatar/AvatarEngine.kt) */
+    var native: () -> Boolean = { false }
     const val ORIGIN = "https://appassets.androidplatform.net/assets/avatar/"
 
     /** the user's avatar as the page keeps it (JSON), and how to keep a new one */
@@ -393,6 +395,10 @@ fun Body3D(
             Text("3D body" + (props.focusGroup?.let { " · ${it.label}" } ?: "") + (if (props.deep) " · deep" else "") +
                 (if (props.layer != LAYER_MUSCLE) " · ${props.layer}" else "") + (if (props.effort) " · effort" else ""), color = Color.Gray)
         }
+        return
+    }
+    if (Avatar.native()) {
+        com.fitnesssupernova.avatar.NativeBody3D(props, modifier, pickFilter, initialYaw, onTap)
         return
     }
     AvatarSlot(modifier) { s ->
