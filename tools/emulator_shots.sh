@@ -35,3 +35,9 @@ shot pullup --es motion Pull-up
 shot curl_effort --es motion "Biceps\ curl" --ez effort true
 shot editor --es body fem --es editor "pose=Double\ biceps,tog=tPose"
 shot editor_fat --es editor "body=Heavy,layer=fat"
+# leave for the home screen and come back: the view must fill its space again
+shot resume_before --es motion "Biceps\ curl" --ez effort true
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell am start -f 0x00020000 -n com.fitnesssupernova/.AvatarDemoActivity > /dev/null; sleep 6  # the same activity back to the front
+adb exec-out screencap -p > "$out/resume_after.png"
+adb logcat -d > "$out/resume_after.log"

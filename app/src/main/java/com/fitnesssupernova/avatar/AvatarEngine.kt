@@ -155,6 +155,7 @@ object AvatarEngine {
     private var edPushNow = false
     private var keepAt = 0L
     private val edWait = ArrayList<Pair<String, Any?>>()
+    private val qs = IntArray(2)
     /** the editor's panel state and catalog, for the app's panel (gl/Avatar.ed, edCat); called on the main thread */
     var onEdState: (String?) -> Unit = {}
     var onEdCat: (String?) -> Unit = {}
@@ -262,7 +263,7 @@ object AvatarEngine {
         if (st == null) { v.st = null; dropSurface(v); return@post }
         v.st = st
         ensureSurface(v)
-        v.opts.w = w; v.opts.h = h
+        v.opts.w = w; v.opts.h = h; v.bufW = w; v.bufH = h
         v.dirty = true
         if (last === v) gpu?.lost()
         tick()
@@ -332,6 +333,14 @@ object AvatarEngine {
             v.dirty = false
             if (!EGL14.eglMakeCurrent(display, v.egl, v.egl, context)) { dropSurface(v); continue }
             if (last !== v) { g.lost(); last = v }
+            // the size the surface really has: Android sets a TextureView's buffer back to the view's full size when it
+            // makes its layer again (back from another app), so draw at that size this frame and ask for ours again
+            EGL14.eglQuerySurface(display, v.egl, EGL14.EGL_WIDTH, qs, 0); EGL14.eglQuerySurface(display, v.egl, EGL14.EGL_HEIGHT, qs, 1)
+            if (qs[0] >= 2 && qs[1] >= 2 && (qs[0] != v.opts.w || qs[1] != v.opts.h)) {
+                v.opts.w = qs[0]; v.opts.h = qs[1]
+                v.shDirty = true
+            }
+            if (v.opts.w != v.bufW || v.opts.h != v.bufH) { v.st?.setDefaultBufferSize(v.bufW, v.bufH); v.dirty = true }
             if (!v.editor) {
                 val lay = v.wantLayer
                 if (v.opts.layer != lay) { v.opts.layer = lay; v.shDirty = true }
@@ -361,7 +370,9 @@ object AvatarEngine {
             g.draw(v.opts, f, s.skinU())
             if (debug && drawn < 3) { android.opengl.GLES30.glFinish(); drawn++; Log.i("Avatar", "avatar drawn: ${v.opts.layer} in ${SystemClock.elapsedRealtime() - td} ms") }
             EGL14.eglSwapBuffers(display, v.egl)
-            v.pending?.let { (x, y) -> v.pending = null; val r = g.pick(v.opts, x, y); main.post { v.picked(r) } }
+            v.pending?.let { (x0, y0) -> v.pending = null
+                val x = if (v.bufW > 0) x0 * v.opts.w / v.bufW else x0; val y = if (v.bufH > 0) y0 * v.opts.h / v.bufH else y0
+                val r = g.pick(v.opts, x, y); main.post { v.picked(r) } }
             if (moving || v.live() || v.dirty) more = true
         }
         if (more) tick() else lastNs = 0L

@@ -64,6 +64,8 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     var editor = false
     /** the surface Android gave this view (the GL thread makes its window surface from it) */
     @Volatile var st: android.graphics.SurfaceTexture? = null
+    /** the size this view draws at (its size in pixels, at most twice its size in dp) */
+    var bufW = 0; var bufH = 0
     /** what the app asks to show, from the main thread (the GL thread copies it into [opts]) */
     @Volatile var wantLayer = "muscle"
     @Volatile var wantEff = false
