@@ -62,6 +62,9 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     // ---------- the avatar editor's figure ----------
     /** this view is the editor's: the engine runs AvatarEdit for it */
     var editor = false
+    /** what the app asks to show, from the main thread (the GL thread copies it into [opts]) */
+    @Volatile var wantLayer = "muscle"
+    @Volatile var wantEff = false
     /** the joint dots: where each joint is on the view (0..1, x then y; -1 off screen), which bones, which is picked */
     @Volatile var dots: FloatArray? = null
     @Volatile var dotBones: List<Int> = emptyList()
@@ -154,10 +157,9 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
         val m = AvatarEngine.meta
         props = p
         if (m == null || width == 0 || height == 0) return
-        val old = opts.layer
-        opts.layer = p.layer
-        opts.eff = p.effort
-        if (old != p.layer) shDirty = true
+        // taken into opts by the GL thread at the start of a frame, so a frame never sees half a change
+        wantLayer = p.layer
+        wantEff = p.effort
         // colours: a muscle in a colour of the app keeps its fibers and light, only its red changes (setTint in 70_embed.js)
         val tint = if (p.effort) null else FloatArray(m.NR * 4).also { t ->
             val def = BodyColors.lerpColor(p.defaultColor, 0xFF15171D.toInt(), if (p.focusGroup != null) .78f else 0f)

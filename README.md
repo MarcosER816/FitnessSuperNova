@@ -25,6 +25,7 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `engine/RestAdvice.kt` | Recommended rest between sets/exercises/sides |
 | `engine/Planner.kt` | Today ranking (GO/PARTIAL/SKIP, "Better skip"), weekly plan warnings, "Fill empty days" |
 | `gl/` | `Body3D.kt`: the avatar page in one WebView shared by the whole app (served from the assets, no network), `Body3D` and `AvatarEditor` composables, what the app tells the page; `BodyProps.kt`: what a 3D view shows and how the app colours muscles; `MotionClock.kt`: the time of a movement the user follows |
+| `avatar/` | The native 3D engine (Settings → Native 3D engine): `AvatarEngine.kt` (one OpenGL ES 3 context on its own thread for every view), `AvatarGpu.kt` (the page's shaders and passes: muscles, skin and fat on the GPU, shadows, ambient occlusion, picking), `AvatarView.kt` (a TextureView with the camera and touches), `AvatarSim.kt` with `Skeleton.kt`, `Fibers.kt`, `Effort.kt` and `Range.kt` (the page's simulation in Kotlin), `Mot.kt` (a movement from `AvatarMotion`), `AvatarEdit.kt` and `NativeAvatarEditor.kt` (the avatar editor), `NativeBody3D.kt` (the `Body3D` composable on this engine) |
 | `assets/avatar/` | `index.html` (the generator page, built by `tools/muscle_generator/build.py`) and `body.bin.gz` (its built geometry, so the app does not build it on the phone) |
 | `anim/` | Exercise movements. `Skeleton.kt` (generated: 22 bones, joint axes and ranges, the reference's muscle shortening formulas), `Pose.kt` (the reference's posing ported to Kotlin: lumbopelvic and shoulder rhythm, range of motion, feet on the floor, legs kept apart, muscle bulge), `Motion.kt` (bakes a movement into frames once and saves it in `files/anim/`; playback only blends stored frames), `Stage.kt` (whole-body tilt, balance over the feet, flat feet, resting on a bench / seat / floor / bar), `Props.kt` (equipment: barbell, dumbbells, bench, mat, pull-up bar, low and high cable stations, crossover), `Presets.kt` (ready-made movements) |
 | `ui/screens/MovementScreen.kt` | Movement editor: presets, poses, joint sliders, body position and tilt, equipment, pause and move time per pose, best view, live preview |
@@ -81,6 +82,16 @@ arms and legs do not pass through the body.
   the shins on the mat. So a taller or heavier avatar still lies on the bench and holds the bar. The weight of the
   set being done (turned into load by the user's equipment) is held in the hands, on the back or pulls the cable,
   and the avatar's effort and flexing follow it.
+- **Native engine (beta):** with Settings → Native 3D engine on, the app draws the same body without a WebView
+  (`avatar/`). The page's shaders run unchanged on OpenGL ES 3; the simulation (skeleton, fibers, collisions of arms
+  and legs, effort, jiggle and sag of the fat, the skin's CPU half) is ported to Kotlin and checked against the page:
+  `tools/export_native.js` runs the page in headless Chromium and dumps its state for the scenes in
+  `tools/native_scenes/`, and `SimParityTest` matches the Kotlin results to it (to about 1e-7). It writes the assets
+  the engine reads too: `native.json` (shaders, muscle and light tables), `sim.json` (the simulation's tables) and
+  `rest.bin`. Every view shares one simulation: views without a movement draw the standing body once, a movement's
+  view steps it every frame, and the editor (`AvatarEdit.kt`, the page's editor panel in Kotlin, driven by the same
+  `Avatar.ed` commands) gets its own. `tools/emulator_shots.sh` takes screenshots of `AvatarDemoActivity` on an
+  emulator in CI.
 - **Geometry cache:** building the body takes about 12 s of CPU; the built geometry (`body.bin`, about 37 MB, 12 MB
   zipped) is stored in the assets, which makes start-up about ten times faster. It stays valid until the geometry
   code (`coreData`, `skinData`) changes: then run `tools/bake_avatar.js` again.
@@ -112,6 +123,7 @@ The exercise screen shows the split for a chosen weight next to the exercise's o
 python3 tools/muscle_generator/build.py                      # src/ → app/src/main/assets/avatar/index.html
 node tools/bake_avatar.js /tmp/avatar && gzip -9c /tmp/avatar/body.bin > app/src/main/assets/avatar/body.bin.gz   # only after geometry changes
 node tools/avatar_shots.js /tmp/shots                        # optional: PNGs of the page as the app shows it
+node tools/export_native.js                                  # the native engine's assets and the parity scenes (after any src/ change)
 ```
 
 ## Exercise movements

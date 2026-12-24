@@ -320,6 +320,11 @@ object AvatarEngine {
             v.dirty = false
             if (!EGL14.eglMakeCurrent(display, v.egl, v.egl, context)) { dropSurface(v); continue }
             if (last !== v) { g.lost(); last = v }
+            if (!v.editor) {
+                val lay = v.wantLayer
+                if (v.opts.layer != lay) { v.opts.layer = lay; v.shDirty = true }
+                v.opts.eff = v.wantEff
+            }
             // the body this view shows: standing, or its movement at this moment
             val m = if (v.editor) null else v.mot
             val ef = if (v.editor) editorFrame(v, s, g, ns, dt) ?: continue else null
