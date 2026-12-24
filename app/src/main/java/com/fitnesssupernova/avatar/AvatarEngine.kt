@@ -94,6 +94,7 @@ object AvatarEngine {
             g.updateBody(f, false)
             meta = m; gpu = g; rest = f; sim = s; shownFrame = f
             if (views.any { it.editor }) openEditor()
+            for (v in views) { ensureSurface(v); v.dirty = true }
             Log.i("Avatar", "native avatar ready in ${SystemClock.elapsedRealtime() - t0} ms (simulation ${SystemClock.elapsedRealtime() - t1} ms)")
             main.post { status = Status.READY; error = null }
             tick()
@@ -258,14 +259,25 @@ object AvatarEngine {
 
     /** a view's SurfaceTexture came (or changed size) */
     fun surface(v: AvatarView, st: SurfaceTexture?, w: Int, h: Int) = gl.post {
-        if (st == null) { dropSurface(v); return@post }
-        if (v.egl == EGL14.EGL_NO_SURFACE && context != EGL14.EGL_NO_CONTEXT) {
-            v.egl = EGL14.eglCreateWindowSurface(display, config, st, intArrayOf(EGL14.EGL_NONE), 0)
-        }
+        if (st == null) { v.st = null; dropSurface(v); return@post }
+        v.st = st
+        ensureSurface(v)
         v.opts.w = w; v.opts.h = h
         v.dirty = true
         if (last === v) gpu?.lost()
         tick()
+    }
+
+    /**
+     * The view's window surface, once both it and the GL context exist: a view shown first (the app's start screen)
+     * can get its SurfaceTexture before the engine has its context, and gets its surface when the engine is ready.
+     */
+    private fun ensureSurface(v: AvatarView) {
+        val st = v.st ?: return
+        if (v.egl == EGL14.EGL_NO_SURFACE && context != EGL14.EGL_NO_CONTEXT) {
+            v.egl = EGL14.eglCreateWindowSurface(display, config, st, intArrayOf(EGL14.EGL_NONE), 0)
+            v.dirty = true
+        }
     }
 
     private fun dropSurface(v: AvatarView) {

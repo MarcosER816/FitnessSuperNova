@@ -49,6 +49,7 @@ class AvatarDemoActivity : ComponentActivity() {
             else -> null
         }
         AvatarEngine.avatarJson = { body }
-        AvatarEngine.warm(this)
+        // --ez late true: the engine starts after the view has its surface (the native engine switched on in Settings)
+        if (i.getBooleanExtra("late", false)) window.decorView.postDelayed({ AvatarEngine.warm(this) }, 1500) else AvatarEngine.warm(this)
     }
 }

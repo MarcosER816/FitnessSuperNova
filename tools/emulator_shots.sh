@@ -19,6 +19,7 @@ shot() {
   grep -E " Avatar  :|AndroidRuntime|FATAL" "$out/$name.log" | head -40
 }
 shot anatomy --ez anatomy true
+shot late --ez late true --es layer skin
 shot status --ez status true --ef yaw 0
 shot skin --es layer skin
 shot fat --es layer fat

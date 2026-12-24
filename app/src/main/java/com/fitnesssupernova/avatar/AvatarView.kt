@@ -62,6 +62,8 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     // ---------- the avatar editor's figure ----------
     /** this view is the editor's: the engine runs AvatarEdit for it */
     var editor = false
+    /** the surface Android gave this view (the GL thread makes its window surface from it) */
+    @Volatile var st: android.graphics.SurfaceTexture? = null
     /** what the app asks to show, from the main thread (the GL thread copies it into [opts]) */
     @Volatile var wantLayer = "muscle"
     @Volatile var wantEff = false
