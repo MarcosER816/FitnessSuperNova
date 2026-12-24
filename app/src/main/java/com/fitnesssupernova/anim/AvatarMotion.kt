@@ -74,9 +74,120 @@ object AvatarMotion {
                 }
             }
             obj("work") { for ((id, v) in b.work) nums(id, 3) { v.forEach { add(it.toDouble()) } } }
+            // where the planning body's hands and feet touched the floor or equipment that stays put, so the avatar's
+            // reach them too, whatever its proportions
+            val touch = touches(b, ms, keep.map { it.index })
+            if (touch.isNotEmpty()) obj("touch") { for ((k, v) in touch) nums(k, 4) { v.forEach { add(it) } } }
+            if (keep.isNotEmpty()) nums("clear", 3) { clears(b, ms, keep.map { it.index }, touch).forEach { add(it) } }
+            // the pieces the planning body rests on (its trunk or seat on them): they stay, the avatar's body goes up off them
+            arr("rest") { rests(b, ms, keep.map { it.index }).forEach { s(it.toString()) } }
             nums("view", 4) { b.view.forEach { add(it.toDouble()) } }
         }
         return j.toString()
+    }
+
+    /** the ends that can touch something: hands where they hold, the toes and heels (with the radius of their points) */
+    private val ends: List<Pair<String, (Array<DoubleArray>) -> DoubleArray>> = buildList {
+        for (s in listOf("L", "R")) {
+            val x = if (s == "L") 1f else -1f
+            add("grip$s" to { m -> Stage.grip(m, s) })
+            add("toe$s" to { m -> Poser.ap(m[bone("ankle$s")], floatArrayOf(.13f * x, .02f, .15f)) })
+            add("heel$s" to { m -> Poser.ap(m[bone("ankle$s")], floatArrayOf(.117f * x, .03f, -.06f)) })
+        }
+    }
+    private val endR = mapOf("toe" to .02, "heel" to .03, "grip" to .0)
+
+    /** how far [p] is from piece [i] of frame [f] (its 3×4 rows: axes scaled by the sizes, then the centre); inside: 0 */
+    fun pieceDist(b: Baked, f: Int, i: Int, p: DoubleArray): Double {
+        val np = b.pieces.size
+        val r = DoubleArray(12) { b.propRows[(f * np + i) * 12 + it].toDouble() }
+        val M = arrayOf(doubleArrayOf(r[0], r[1], r[2]), doubleArrayOf(r[4], r[5], r[6]), doubleArrayOf(r[8], r[9], r[10]))
+        val d = doubleArrayOf(p[0] - r[3], p[1] - r[7], p[2] - r[11])
+        val l = solve3(M, d) ?: return 1e9
+        if (b.pieces[i].shape == Props.BOX) for (k in 0 until 3) l[k] = l[k].coerceIn(-.5, .5)
+        else {
+            l[1] = l[1].coerceIn(-.5, .5)
+            val q = kotlin.math.hypot(l[0], l[2]); if (q > 1) { l[0] /= q; l[2] /= q }
+        }
+        // from p to the nearest point of the piece, M·l + c
+        val w = DoubleArray(3) { p[it] - (M[it][0] * l[0] + M[it][1] * l[1] + M[it][2] * l[2] + r[it * 4 + 3]) }
+        return kotlin.math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2])
+    }
+
+    private fun solve3(M: Array<DoubleArray>, v: DoubleArray): DoubleArray? {
+        val a = M; val det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
+        if (kotlin.math.abs(det) < 1e-12) return null
+        fun col(c: Int) = Array(3) { r -> DoubleArray(3) { k -> if (k == c) v[r] else a[r][k] } }
+        fun d3(m: Array<DoubleArray>) = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+        return DoubleArray(3) { d3(col(it)) / det }
+    }
+
+    /**
+     * Per end that touches something in some frame: per frame kind (0 free, 1 the floor, 2 + i: piece i of the exported
+     * pieces, one that stays put) and the point where the planning body had it. The cables and pieces that move with the body don't count: they follow it.
+     */
+    fun touches(b: Baked, ms: List<Array<DoubleArray>>, kept: List<Int>): Map<String, List<Double>> {
+        val fixed = kept.filter { b.pieces[it].att.isEmpty() }
+        val out = LinkedHashMap<String, List<Double>>()
+        for ((k, at) in ends) {
+            val r = endR.entries.first { k.startsWith(it.key) }.value
+            var any = false
+            val v = ArrayList<Double>()
+            for ((f, m) in ms.withIndex()) {
+                val p = at(m)
+                val near = fixed.minByOrNull { pieceDist(b, f, it, p) }?.takeIf { pieceDist(b, f, it, p) - r < (if (k.startsWith("grip")) .04 else .03) }
+                val kind = when {
+                    near != null -> 2 + kept.indexOf(near)
+                    p[1] - r < (if (k.startsWith("grip")) .05 else .02) && b.support != SUPPORT_HANG -> 1
+                    else -> 0
+                }
+                if (kind != 0) any = true
+                v.add(kind.toDouble()); v.add(p[0]); v.add(p[1]); v.add(p[2])
+            }
+            if (any) out[k] = v
+        }
+        return out
+    }
+
+    /**
+     * Per exported piece: how deep the planning body's rounded points (Stage.points) go into it, the hands and feet that
+     * touch it on purpose left out; the avatar's points may go as deep before the piece moves back for them.
+     */
+    fun clears(b: Baked, ms: List<Array<DoubleArray>>, kept: List<Int>, touch: Map<String, List<Double>>): List<Double> {
+        val np = b.pieces.size
+        return kept.mapIndexed { j, i ->
+            if (b.pieces[i].att.isNotEmpty()) return@mapIndexed 0.0
+            var worst = 0.0
+            for ((f, m) in ms.withIndex()) {
+                val r = DoubleArray(12) { b.propRows[(f * np + i) * 12 + it].toDouble() }
+                val on = touch.filter { (_, v) -> v[f * 4].toInt() == 2 + j }.keys.map { (if (it.startsWith("grip")) "arm" else "leg") + it.takeLast(1) }
+                for (p in Stage.points) {
+                    val k = Skeleton.bones[p.bone].key; val S = k.takeLast(1)
+                    if ("arm$S" in on && (k.startsWith("wrist") || k.startsWith("elbow")) || "leg$S" in on && (k.startsWith("ankle") || k.startsWith("knee"))) continue
+                    val d = com.fitnesssupernova.avatar.MotionFit.pieceNear(b.pieces[i].shape == Props.BOX, r, Stage.pt(m, p)).first
+                    worst = maxOf(worst, p.r - d)
+                }
+            }
+            worst
+        }
+    }
+
+    /** the exported pieces (their index among them) that the planning body's trunk or seat rests on */
+    fun rests(b: Baked, ms: List<Array<DoubleArray>>, kept: List<Int>): List<Int> {
+        val np = b.pieces.size
+        val trunk = Stage.points.filter { it.kind and (Stage.TORSO or Stage.SEAT) != 0 && it.kind and Stage.LIMB == 0 }
+        return kept.indices.filter { j ->
+            val i = kept[j]
+            b.pieces[i].att.isEmpty() && listOf(0, ms.size / 2).any { f ->
+                val r = DoubleArray(12) { b.propRows[(f * np + i) * 12 + it].toDouble() }
+                trunk.any { p ->
+                    // close, and under it
+                    val q = Stage.pt(ms[f], p)
+                    val (d, near) = com.fitnesssupernova.avatar.MotionFit.pieceNear(b.pieces[i].shape == Props.BOX, r, q)
+                    d - p.r < .03 && (d < 0 || q[1] - near[1] > .5 * d)
+                }
+            }
+        }
     }
 
     /** bone [i] of frame [f] as a column-major 4×4 matrix (rest → room) */

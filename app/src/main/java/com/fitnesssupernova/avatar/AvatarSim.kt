@@ -40,6 +40,7 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
     private var bend = 0.0
 
     val effort by lazy { Effort(this) }
+    val fit by lazy { MotionFit(this) }
     val range by lazy { Range(this, st) }
 
     init {
@@ -97,8 +98,8 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
     var mot: Mot? = null
         private set
     /** points of the body (as in the app): bone, rest position, radius, kind (1 trunk, 2 seat, 4 foot, 8 limb) */
-    private class Pt(val b: Int, val p: DoubleArray, val r: Double, val kind: Int)
-    private val PT: List<Pt> = ArrayList<Pt>().also { L ->
+    internal class Pt(val b: Int, val p: DoubleArray, val r: Double, val kind: Int)
+    internal val PT: List<Pt> = ArrayList<Pt>().also { L ->
         fun a(k: String, p: DoubleArray, r: Double, kind: Int) = L.add(Pt(sk.bi[k]!!, p, r, kind))
         a("pelvis", doubleArrayOf(0.0, .93, -.03), .12, 1); a("l3", doubleArrayOf(0.0, 1.12, -.03), .12, 1); a("t2", doubleArrayOf(0.0, 1.28, -.03), .13, 1)
         a("t3", doubleArrayOf(0.0, 1.38, -.04), .12, 1); a("neck", doubleArrayOf(0.0, 1.63, .02), .11, 1)
@@ -111,9 +112,11 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
             a("wrist$S", doubleArrayOf(.34 * x, .74, 0.0), .03, 8)
         }
     }
-    private val SHIN = PT.filter { sk.bones[it.b].k.startsWith("knee") || sk.bones[it.b].k.startsWith("ankle") }
-    private fun roundK() = build.fr["height"]!! / 180 * (1 + .18 * (build.mass - 50) / 50) + fb.fatMax() * 4
-    private fun lowestOf(kinds: Int, list: List<Pt> = PT): Double {
+    /** the body points (bone, rest point, radius before [roundK]), for tests */
+    internal fun ptList() = PT.map { Triple(it.b, it.p, it.r) }
+    internal val SHIN = PT.filter { sk.bones[it.b].k.startsWith("knee") || sk.bones[it.b].k.startsWith("ankle") }
+    internal fun roundK() = build.fr["height"]!! / 180 * (1 + .18 * (build.mass - 50) / 50) + fb.fatMax() * 4
+    internal fun lowestOf(kinds: Int, list: List<Pt> = PT): Double {
         var y = 1e9; val k = roundK()
         for (p in list) if (p.kind and kinds != 0) y = minOf(y, sk.ptB(p.b, p.p)[1] - p.r * k)
         return y
@@ -125,7 +128,7 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
         return y
     }
     private fun mid(a: DoubleArray, b: DoubleArray) = DoubleArray(3) { (a[it] + b[it]) * .5 }
-    private fun bp(k: String, p: DoubleArray) = sk.ptB(sk.bi[k]!!, p)
+    internal fun bp(k: String, p: DoubleArray) = sk.ptB(sk.bi[k]!!, p)
     private fun jp(k: String) = sk.JP[sk.bi[k]!!].copyOf()
     /** named points the app and the figure share */
     fun anch(k: String): DoubleArray? = when (k) {
@@ -151,6 +154,7 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
             m.anchorY == "shin" -> d[1] = ref[1] - lowestOf(15, SHIN)
             m.anchorKinds != 0 -> d[1] = ref[1] - lowestOf(m.anchorKinds)
         }
+        d[1] += fit.lift
         return d
     }
 
@@ -168,6 +172,13 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
         sk.handsSet = true; sk.kgL = m.holdL; sk.kgR = m.holdR; fb.gripScale()
         sk.rootOn = true; sk.anchorShift = { anchorShift() }
         buildProps(m)
+        // the equipment that stays put, moved back where this avatar is bigger than the planning body
+        // (as the figure is drawn: the arms and legs kept out of the body)
+        fit.clearPieces(m) { f ->
+            motionPose(f / m.fps)
+            val uL = range.resolveLegs(); val uA = range.resolveArms()
+            if (uL == null && uA == null) null else { { uA?.invoke(); uL?.invoke(); sk.solveFK() } }
+        }
     }
 
     /** the pose at [t] seconds into the movement (its speed already counted); true while it moves */
@@ -192,6 +203,8 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
         sk.rootJ[0] = r[1] * .93 + r[3]; sk.rootJ[1] = r[5] * .93 + r[7]; sk.rootJ[2] = r[9] * .93 + r[11]
         effort.brace.clear()
         for ((id, v) in m.work) effort.brace[id] = m.lerpF(v, 1)
+        // the hands and feet to what the app's touched, with this avatar's proportions
+        fit.fit(m)
         return moving
     }
 
@@ -235,6 +248,7 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
                 val C = DoubleArray(3) { (A[it] + B[it]) * .5 }
                 r = doubleArrayOf(w[0] * rad, n[0], v[0] * rad, C[0], w[1] * rad, n[1], v[1] * rad, C[1], w[2] * rad, n[2], v[2] * rad, C[2])
             } else if (a.isNotEmpty()) { val d = shift(a); r[3] += d[0]; r[7] += d[1]; r[11] += d[2] }
+            else fit.off[i]?.let { d -> r[3] += d[0]; r[7] += d[1]; r[11] += d[2] }
             val c0 = doubleArrayOf(r[0], r[4], r[8]); val c1 = doubleArrayOf(r[1], r[5], r[9]); val c2 = doubleArrayOf(r[2], r[6], r[10])
             fun q(c: DoubleArray) = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).takeIf { it != 0.0 } ?: 1.0
             val q0 = q(c0); val q1 = q(c1); val q2 = q(c2)

@@ -9,7 +9,8 @@
      grip: [left, right] 0..1, support, anchor: {y: 'sole' | kinds, xz | xyz: point}, ref: per frame [x, y, z],
      pts: {point: per frame [x, y, z]} where the app's body had those points, pieces: [{s: 0 cylinder | 1 box, c: ARGB, a: attached to}],
      R: per frame and piece 3 rows of 4, hold: {L, R} kg drawn in each hand, loads: [{at, kg, pulley | dir}], work: {id: per frame 0..1},
-     view: [x, y, z, radius, yaw], frame: move the camera to it, clock: {t, run}, speed */
+     view: [x, y, z, radius, yaw], frame: move the camera to it, clock: {t, run}, speed,
+     touch, clear, rest: what the planning body touched and rested on (see 76_fit.js) */
 let MOT=null;
 // points of the body (as in the app): bone, rest position, radius, kind (1 trunk, 2 seat, 4 foot, 8 limb)
 const PT=[['pelvis',[0,.93,-.03],.12,1],['l3',[0,1.12,-.03],.12,1],['t2',[0,1.28,-.03],.13,1],['t3',[0,1.38,-.04],.12,1],['neck',[0,1.63,.02],.11,1]];
@@ -34,7 +35,7 @@ const lerp3=(arr,o=0)=>[lerpF(arr,3,o),lerpF(arr,3,o+1),lerpF(arr,3,o+2)];
 // where the figure has to move so that it rests on the same thing as the app's body: called by solveFK
 function anchorShift(){const m=MOT;if(!m||!m.anchor||!m.ref)return[0,0,0];const a=m.anchor,ref=lerp3(m.ref),d=[0,0,0];
   const at=a.xyz||a.xz;if(at&&ANCH[at]){const p=ANCH[at]();d[0]=ref[0]-p[0];d[2]=ref[2]-p[2];if(a.xyz)d[1]=ref[1]-p[1]}
-  if(a.y=='sole')d[1]=-soleY();else if(a.y=='shin')d[1]=ref[1]-lowestOf(15,SHIN);else if(a.y)d[1]=ref[1]-lowestOf(a.y);return d}
+  if(a.y=='sole')d[1]=-soleY();else if(a.y=='shin')d[1]=ref[1]-lowestOf(15,SHIN);else if(a.y)d[1]=ref[1]-lowestOf(a.y);d[1]+=FIT.lift;return d}
 
 // what the weights in the hands (and on the back, hips, feet or shins) pull with, in newtons, and where
 function loadsNow(){const list=[];let down=0;
@@ -68,7 +69,7 @@ function propUpdate(){if(!PROP.on||!MOT)return;const m=MOT,np=m.pieces.length,D=
   for(let i=0;i<np;i++){const p=m.pieces[i],r=[];for(let k=0;k<12;k++)r.push(lerpF(m.R,np*12,i*12+k));const a=p.a||'';
     if(a.startsWith('~')){const d=shift(a.slice(1)),ay=[r[1],r[5],r[9]],c=[r[3],r[7],r[11]],A=sub(c,sc(ay,.5)),B=add(add(c,sc(ay,.5)),d),n=sub(B,A),l=len(n)||1e-4,u=sc(n,1/l),rad=Math.hypot(r[0],r[4],r[8]),
         w=Math.abs(u[1])<.9?nrm(cross(u,[0,1,0])):nrm(cross(u,[1,0,0])),v=cross(w,u),C=sc(add(A,B),.5);r.splice(0,12,w[0]*rad,n[0],v[0]*rad,C[0],w[1]*rad,n[1],v[1]*rad,C[1],w[2]*rad,n[2],v[2]*rad,C[2])}
-    else if(a){const d=shift(a);r[3]+=d[0];r[7]+=d[1];r[11]+=d[2]}
+    else if(a){const d=shift(a);r[3]+=d[0];r[7]+=d[1];r[11]+=d[2]}else if(FIT.off[i]){const d=FIT.off[i];r[3]+=d[0];r[7]+=d[1];r[11]+=d[2]}
     const c0=[r[0],r[4],r[8]],c1=[r[1],r[5],r[9]],c2=[r[2],r[6],r[10]],q0=dot(c0,c0)||1,q1=dot(c1,c1)||1,q2=dot(c2,c2)||1,[o,mesh]=PROP.base[i];
     for(let j=0;j<mesh.length;j++){const v=mesh[j],x=(o+j)*12,P=[r[0]*v[0]+r[1]*v[1]+r[2]*v[2]+r[3],r[4]*v[0]+r[5]*v[1]+r[6]*v[2]+r[7],r[8]*v[0]+r[9]*v[1]+r[10]*v[2]+r[11]],
         N=nrm(add(add(sc(c0,v[3]/q0),sc(c1,v[4]/q1)),sc(c2,v[5]/q2))),T=nrm(cross(N,Math.abs(N[1])<.9?[0,1,0]:[1,0,0]));
@@ -85,14 +86,14 @@ function setMotion(m){if(!m)return motionOff();if(typeof m=='string')m=JSON.pars
   if(MOT&&MOT.key===m.key){if(m.clock)setClock(m.clock);return}
   const first=!MOT;stopAnim();MOT=m;m.t0=performance.now();m.f0=m.f1=0;m.u=0;m.bi=m.bones.map(k=>BI[k]);m.speed=m.speed||1;if(m.clock)setClock(m.clock);
   HANDS.side={L:(m.hold&&m.hold.L)||0,R:(m.hold&&m.hold.R)||0};gripScale();brace={};braceBy=1;ROOT.on=true;
-  buildProps(m);if(m.frame!==false&&m.view)frameView(m.view,!!m.snap);motionPose(performance.now());settle=first;poseChanged();live=true}
+  m.rest=(m.rest||[]).map(Number);buildProps(m);fitPieces();if(m.frame!==false&&m.view)frameView(m.view,!!m.snap);motionPose(performance.now());settle=first;poseChanged();live=true}
 function setClock(c){if(MOT)MOT.clock={t:c.t||0,run:!!c.run,at:performance.now()}}
-function motionOff(){if(!MOT)return;MOT=null;framed=null;ROOT.on=false;HANDS.side=null;gripScale();brace={};braceBy=0;PROP.on=false;BONES.forEach(b=>{b.a={x:0,y:0,z:0}});settle=true;poseChanged();live=true;dirty=shDirty=true}
+function motionOff(){if(!MOT)return;MOT=null;FIT.off={};FIT.lift=0;framed=null;ROOT.on=false;HANDS.side=null;gripScale();brace={};braceBy=0;PROP.on=false;BONES.forEach(b=>{b.a={x:0,y:0,z:0}});settle=true;poseChanged();live=true;dirty=shDirty=true}
 // the pose of this moment
-function motionPose(now){const m=MOT,F=m.frames,t=m.clock?m.clock.t+(m.clock.run?(now-m.clock.at)/1000:0):(now-m.t0)/1000*m.speed,pos=F>1?((t*m.fps)%F+F)%F:0;
+function motionPose(now,at){const m=MOT,F=m.frames,t=m.clock?m.clock.t+(m.clock.run?(now-m.clock.at)/1000:0):(now-m.t0)/1000*m.speed,pos=at!==undefined?at*m.fps%F:F>1?((t*m.fps)%F+F)%F:0;
   m.f0=Math.floor(pos)%F;m.f1=(m.f0+1)%F;m.u=pos-Math.floor(pos);const nj=m.bones.length;
   for(let j=0;j<nj;j++){const b=BONES[m.bi[j]];if(!b)continue;const a={x:lerpF(m.A,nj*3,j*3),y:lerpF(m.A,nj*3,j*3+1),z:lerpF(m.A,nj*3,j*3+2)};if(b.t=='wrist')a.g=100*(m.grip?m.grip[b.sx>0?0:1]:0);b.a=a}
   const r=[];for(let k=0;k<12;k++)r.push(lerpF(m.P,12,k));let x=[r[0],r[4],r[8]],y=[r[1],r[5],r[9]];x=nrm(x);y=nrm(sub(y,sc(x,dot(x,y))));const z=cross(x,y);
   ROOT.R.set([x[0],y[0],z[0],x[1],y[1],z[1],x[2],y[2],z[2]]);ROOT.J=[r[1]*.93+r[3],r[5]*.93+r[7],r[9]*.93+r[11]];
-  brace={};for(const id in m.work||{})brace[id]=lerpF(m.work[id],1);return F>1}
+  brace={};for(const id in m.work||{})brace[id]=lerpF(m.work[id],1);fitPose();return F>1}
 function motionStep(now){if(MOT.frames<=1&&MOT.still)return false;const moving=motionPose(now);MOT.still=true;poseChanged();return moving}

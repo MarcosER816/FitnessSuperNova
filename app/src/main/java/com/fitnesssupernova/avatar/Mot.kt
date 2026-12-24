@@ -36,6 +36,12 @@ class Mot(o: JsonObject) {
     val loads: List<Load> = (o["loads"] as? JsonArray)?.map { l -> val q = l.jsonObject; Load(q["at"]!!.jsonPrimitive.content, q["kg"]!!.jsonPrimitive.double, (q["pulley"] as? JsonArray)?.let { nums(it) }, (q["dir"] as? JsonArray)?.let { nums(it) }) } ?: emptyList()
     val work: Map<String, DoubleArray> = (o["work"] as? JsonObject)?.mapValues { nums(it.value) } ?: emptyMap()
     val view = nums(o["view"])
+    /** where the app's hands and feet touched the floor (1) or equipment that stays put (2 + piece): per end, per frame kind, x, y, z */
+    val touch: Map<String, DoubleArray> = (o["touch"] as? JsonObject)?.mapValues { nums(it.value) } ?: emptyMap()
+    /** per piece: how deep the planning body's rounded shapes went into it (its own fit: the avatar may go as deep) */
+    val clear = nums(o["clear"])
+    /** the pieces the planning body rests on (by its trunk or seat) */
+    val rest: Set<Int> = (o["rest"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.toIntOrNull() }?.toSet() ?: emptySet()
 
     class Piece(val s: Int, val c: Long, val a: String)
     class Load(val at: String, val kg: Double, val pulley: DoubleArray?, val dir: DoubleArray?)
@@ -54,6 +60,17 @@ class Mot(o: JsonObject) {
 
     fun lerpF(arr: DoubleArray, n: Int, o: Int = 0): Double { val i0 = f0 * n + o; val i1 = f1 * n + o; return arr[i0] + (arr[i1] - arr[i0]) * u }
     fun lerp3(arr: DoubleArray, o: Int = 0) = doubleArrayOf(lerpF(arr, 3, o), lerpF(arr, 3, o + 1), lerpF(arr, 3, o + 2))
+
+    /** the touch of end [k] now: kind (the stronger of the two frames), how much of it (0..1), the app's point; null: free */
+    fun touchNow(k: String): Triple<Int, Double, DoubleArray>? {
+        val v = touch[k] ?: return null
+        val k0 = v[f0 * 4].toInt(); val k1 = v[f1 * 4].toInt()
+        if (k0 == 0 && k1 == 0) return null
+        val w = (if (k0 != 0) 1 - u else 0.0) + (if (k1 != 0) u else 0.0)
+        val p = if (k0 == 0) DoubleArray(3) { v[f1 * 4 + 1 + it] } else if (k1 == 0) DoubleArray(3) { v[f0 * 4 + 1 + it] }
+            else DoubleArray(3) { v[f0 * 4 + 1 + it] + (v[f1 * 4 + 1 + it] - v[f0 * 4 + 1 + it]) * u }
+        return Triple(if (k0 != 0) k0 else k1, w, p)
+    }
 
     /** the frame at [t] seconds into the movement */
     fun at(t: Double): Boolean {

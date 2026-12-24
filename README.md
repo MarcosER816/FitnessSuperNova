@@ -165,6 +165,18 @@ While baking, the body is also put in the room:
   where it also lights up a little.
 - **Camera:** the saved file also holds the space the movement takes and its best side, so the view frames it.
 
+**Any body.** Movements are planned on the average figure; the user's avatar can be 150 or 205 cm tall, heavy or
+very muscular. With the movement, `AvatarMotion` sends what the planning body touched (per frame, which hand or
+foot was on the floor or on which fixed piece, and where), how far it went into each piece, and which pieces its
+trunk rests on. The avatar (`avatar/MotionFit.kt`, and `76_fit.js` in the page) then fits the movement to itself:
+each frame the legs (hip, knee, ankle) bend or stretch so the toes and heels touch where the planning body's did
+without a leg going through the floor, and the arms (shoulder, elbow) reach the bar, handles or bench the hands
+held; once per movement the body goes up off what it rests on, a seat too high for its feet goes down (as one
+sets it in a gym), and a backrest, pad or column it would pass through moves back. Bars and handles that the hands
+hold stay where they are: the arms reach them. `MotionFitTest` plays every movement with equipment on five very
+different bodies and checks that the fit never makes a case more than 1 cm worse and that far fewer cases miss
+by more than 2.5 cm (103 of 255 as planned, 26 fitted); `tools/fit_parity.js` checks the page fits as the app does.
+
 Ready-made movements remember their name (`Movement.preset`) and are refreshed when the app's version changes,
 until the user edits them.
 

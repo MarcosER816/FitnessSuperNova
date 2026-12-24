@@ -33,6 +33,14 @@ shot squat --es motion Squat --es body fem --es layer skin
 shot curl --es motion "Biceps\ curl" --ez anatomy true
 shot pullup --es motion Pull-up
 shot curl_effort --es motion "Biceps\ curl" --ez effort true
+# movements with equipment on very different bodies, fitted to them and as the app planned them (nofit)
+shot fit_pullup_tall --es motion Pull-up --es body tall --es layer skin
+shot nofit_pullup_tall --es motion Pull-up --es body tall --es layer skin --ez nofit true
+shot fit_pulldown_short --es motion "Lat\ pulldown" --es body short --es layer skin --ef yaw 1.2
+shot nofit_pulldown_short --es motion "Lat\ pulldown" --es body short --es layer skin --ef yaw 1.2 --ez nofit true
+shot fit_dips_short --es motion Dips --es body short --es layer skin
+shot fit_legext_big --es motion "Leg\ extension" --es body big --es layer skin --ef yaw 1.2
+shot nofit_legext_big --es motion "Leg\ extension" --es body big --es layer skin --ef yaw 1.2 --ez nofit true
 shot editor --es body fem --es editor "pose=Double\ biceps,tog=tPose"
 shot editor_fat --es editor "body=Heavy,layer=fat"
 # leave for the home screen and come back: the view must fill its space again

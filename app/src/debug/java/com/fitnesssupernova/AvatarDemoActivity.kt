@@ -14,7 +14,8 @@ import com.fitnesssupernova.gl.BodyProps
 /**
  * The native avatar alone, set up from the intent (debug builds), so CI can take screenshots of it on an emulator:
  *   adb shell am start -n com.fitnesssupernova/.AvatarDemoActivity --es layer skin --ez deep true --es group CHEST --es blink bic
- *   (--es motion "Bench press": a movement of anim/Presets.kt; --es body fem|big: another build;
+ *   (--es motion "Bench press": a movement of anim/Presets.kt, fitted to the body (--ez nofit true: as the app planned it);
+ *   --es body fem|big|tall|short: another build;
  *   --es editor "pose=Double biceps,tog=tPose": the avatar editor's figure, with these commands of its panel)
  */
 class AvatarDemoActivity : ComponentActivity() {
@@ -46,9 +47,12 @@ class AvatarDemoActivity : ComponentActivity() {
         val body = when (i.getStringExtra("body")) {
             "fem" -> """{"b":{"fem":1,"bust":60,"mass":40,"fat":25,"place":30,"fr":{"height":168,"shoulders":-10,"hips":20,"torso":0,"legs":10,"arms":0,"head":0},"reg":{"glutes":30}},"tone":0.55}"""
             "big" -> """{"b":{"fem":0,"mass":90,"fat":10,"place":0,"fr":{"height":190,"shoulders":50,"hips":0,"torso":0,"legs":0,"arms":0,"head":0},"reg":{"chest":60,"arms":70,"back":50}},"tone":0.15}"""
+            "tall" -> """{"b":{"fem":0,"mass":65,"fat":14,"place":0,"fr":{"height":205,"shoulders":30,"hips":0,"torso":0,"legs":40,"arms":40,"head":0},"reg":{}}}"""
+            "short" -> """{"b":{"fem":1,"bust":70,"mass":40,"fat":28,"place":40,"fr":{"height":150,"shoulders":-30,"hips":40,"torso":0,"legs":-40,"arms":-40,"head":0},"reg":{"glutes":40}},"tone":0.5}"""
             else -> null
         }
         AvatarEngine.avatarJson = { body }
+        com.fitnesssupernova.avatar.MotionFit.enabled = !i.getBooleanExtra("nofit", false)
         // --ez late true: the engine starts after the view has its surface (the native engine switched on in Settings)
         if (i.getBooleanExtra("late", false)) window.decorView.postDelayed({ AvatarEngine.warm(this) }, 1500) else AvatarEngine.warm(this)
     }
