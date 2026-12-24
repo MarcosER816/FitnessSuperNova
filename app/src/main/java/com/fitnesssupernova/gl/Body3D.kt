@@ -48,7 +48,7 @@ object Avatar {
     }
 
     /** runs one of the editor's controls: [arg] is a String, a number, a Map or null */
-    fun ed(cmd: String, arg: Any? = null) = AvatarEngine.ed(cmd, arg)
+    fun ed(cmd: String, arg: Any? = null) { if (Body3DConfig.enabled) AvatarEngine.ed(cmd, arg) }
 }
 
 /**
