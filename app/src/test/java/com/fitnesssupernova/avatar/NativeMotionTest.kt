@@ -28,12 +28,19 @@ class NativeMotionTest {
         val T = m.frames / m.fps
         for (k in 0 until 8) {
             val t = T * k / 8
-            sim.motionPose(t); sim.pose(); sim.propUpdate()
+            val moving = sim.motionPose(t * m.speed); sim.step(1 / 30.0, moving, k == 0); sim.propUpdate()
             val f = sim.frame()
             for ((n, a) in listOf("BM" to f.BM, "GRID" to f.GRID, "DEL" to f.DEL, "X" to f.X)) assertTrue("$name $n finite at $t", a.all { it.isFinite() })
             check(sim, t)
         }
         sim.setMotion(null)
+    }
+
+    @Test fun standingHoldsItselfUp() {
+        sim.setMotion(null)
+        sim.restFrame()
+        val most = sim.fb.ACTV.max()
+        assertTrue("standing takes little effort: $most", most < .2)
     }
 
     private fun lowestSole(s: AvatarSim) = minOf(s.anch("footL")!![1], s.anch("footR")!![1])
@@ -53,8 +60,13 @@ class NativeMotionTest {
         assertTrue("feet at ${lowestSole(s)} at $t", lowestSole(s) > .03)
     }
 
-    @Test fun curlHoldsTheDumbbells() = play("Biceps curl") { s, t ->
-        assertTrue("weights in the hands", s.sk.kgL > 0 || s.sk.kgR > 0)
-        assertTrue("feet at ${lowestSole(s)} at $t", lowestSole(s) in -.03..0.06)
+    @Test fun curlHoldsTheDumbbells() {
+        var bic = 0f
+        play("Biceps curl") { s, t ->
+            assertTrue("weights in the hands", s.sk.kgL > 0 || s.sk.kgR > 0)
+            bic = maxOf(bic, s.fb.rows.filter { it.id == "bic" }.maxOf { s.fb.ACTV[it.i] })
+            assertTrue("feet at ${lowestSole(s)} at $t", lowestSole(s) in -.03..0.06)
+        }
+        assertTrue("the biceps work: $bic", bic > .3)
     }
 }

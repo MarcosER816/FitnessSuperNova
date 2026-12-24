@@ -27,6 +27,8 @@ class SimRow(
     val ta: DoubleArray, val tb: DoubleArray, val sl: Double, val L: Double, val grp: String,
 ) {
     var Lr = 0.0
+    /** strength, newtons (35_effort.js) */
+    var F0 = 0.0
     var fd: FloatArray? = null
     var wd0: DoubleArray? = null
     var g = 1.0; var fs = 0.0; var df = 0.0; var e = 1.0
@@ -100,7 +102,7 @@ class Fibers(st: JsonObject, val sk: Skeleton) {
             SimRow(i, o["id"]!!.jsonPrimitive.content, o["k"]!!.jsonPrimitive.int, o["sx"]!!.jsonPrimitive.int, o["S"]!!.jsonPrimitive.content,
                 o["sheet"]!!.jsonPrimitive.boolean, o["nf"]!!.jsonPrimitive.int, o["f0"]!!.jsonPrimitive.int, (o["W"] as? JsonArray)?.let { arr(it) }, arr(o["H"]),
                 o.d("wm"), o.d("L0"), o["ten"]!!.jsonPrimitive.boolean, o["type"]!!.jsonPrimitive.content, arr(o["ta"]), arr(o["tb"]), o.d("sl"), o.d("L"),
-                o["grp"]!!.jsonPrimitive.content)
+                o["grp"]!!.jsonPrimitive.content).also { r -> r.F0 = o["F0"]?.jsonPrimitive?.double ?: 0.0 }
         }
         NR = rows.size
         fib = st["FIB"]!!.jsonArray.map { e ->

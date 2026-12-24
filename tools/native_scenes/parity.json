@@ -1,6 +1,237 @@
 {
-  "rest": {"raw": true},
-  "pose": {"raw": true, "angles": {"shoulderL": {"x": 120, "z": 20, "y": 30}, "elbowL": {"x": 95, "y": 40}, "wristL": {"x": 30, "g": 80}, "hipR": {"x": 70, "z": 10}, "kneeR": {"x": 90}, "ankleR": {"x": 20}, "waist": {"x": 25, "y": 8}, "chest": {"z": 10}, "neck": {"x": -20, "y": 30}, "girdleR": {"z": 15, "y": 10}, "shoulderR": {"z": 150}}},
-  "fem": {"raw": true, "avatar": {"b": {"fem": 1, "bust": 70, "mass": 35, "fat": 27, "place": 40, "fr": {"height": 165, "shoulders": -20, "hips": 30, "torso": 10, "legs": 20, "arms": -10, "head": 5}, "reg": {"glutes": 40, "arms": -30, "back": 20}}, "tone": 0.6}, "angles": {"hipL": {"x": 100}, "kneeL": {"x": 120}, "shoulderR": {"x": 170}, "elbowR": {"x": 140, "y": 120}}},
-  "big": {"raw": true, "avatar": {"b": {"fem": 0, "mass": 90, "fat": 8, "place": -50, "fr": {"height": 195, "shoulders": 60, "hips": -20}, "reg": {"chest": 60, "arms": 80, "thighs": 50}}}, "angles": {"waist": {"x": 55}, "shoulderL": {"x": -40, "z": -20}, "elbowL": {"x": 30}}}
+ "rest": {
+  "raw": true,
+  "effort": 30
+ },
+ "pose": {
+  "raw": true,
+  "angles": {
+   "shoulderL": {
+    "x": 120,
+    "z": 20,
+    "y": 30
+   },
+   "elbowL": {
+    "x": 95,
+    "y": 40
+   },
+   "wristL": {
+    "x": 30,
+    "g": 80
+   },
+   "hipR": {
+    "x": 70,
+    "z": 10
+   },
+   "kneeR": {
+    "x": 90
+   },
+   "ankleR": {
+    "x": 20
+   },
+   "waist": {
+    "x": 25,
+    "y": 8
+   },
+   "chest": {
+    "z": 10
+   },
+   "neck": {
+    "x": -20,
+    "y": 30
+   },
+   "girdleR": {
+    "z": 15,
+    "y": 10
+   },
+   "shoulderR": {
+    "z": 150
+   }
+  },
+  "effort": 30
+ },
+ "fem": {
+  "raw": true,
+  "avatar": {
+   "b": {
+    "fem": 1,
+    "bust": 70,
+    "mass": 35,
+    "fat": 27,
+    "place": 40,
+    "fr": {
+     "height": 165,
+     "shoulders": -20,
+     "hips": 30,
+     "torso": 10,
+     "legs": 20,
+     "arms": -10,
+     "head": 5
+    },
+    "reg": {
+     "glutes": 40,
+     "arms": -30,
+     "back": 20
+    }
+   },
+   "tone": 0.6
+  },
+  "angles": {
+   "hipL": {
+    "x": 100
+   },
+   "kneeL": {
+    "x": 120
+   },
+   "shoulderR": {
+    "x": 170
+   },
+   "elbowR": {
+    "x": 140,
+    "y": 120
+   }
+  },
+  "effort": 10
+ },
+ "big": {
+  "raw": true,
+  "avatar": {
+   "b": {
+    "fem": 0,
+    "mass": 90,
+    "fat": 8,
+    "place": -50,
+    "fr": {
+     "height": 195,
+     "shoulders": 60,
+     "hips": -20
+    },
+    "reg": {
+     "chest": 60,
+     "arms": 80,
+     "thighs": 50
+    }
+   }
+  },
+  "angles": {
+   "waist": {
+    "x": 55
+   },
+   "shoulderL": {
+    "x": -40,
+    "z": -20
+   },
+   "elbowL": {
+    "x": 30
+   }
+  },
+  "effort": 30,
+  "kg": 20
+ },
+ "cross": {
+  "raw": true,
+  "range": true,
+  "effort": 10,
+  "angles": {
+   "shoulderL": {
+    "x": 40,
+    "z": -45
+   },
+   "elbowL": {
+    "x": 90
+   },
+   "shoulderR": {
+    "x": 20,
+    "z": -40,
+    "y": -30
+   },
+   "elbowR": {
+    "x": 130
+   },
+   "hipL": {
+    "z": -25,
+    "x": 10
+   },
+   "hipR": {
+    "z": -25
+   }
+  }
+ },
+ "fcross": {
+  "raw": true,
+  "range": true,
+  "avatar": {
+   "b": {
+    "fem": 1,
+    "bust": 70,
+    "mass": 35,
+    "fat": 27,
+    "place": 40,
+    "fr": {
+     "height": 165,
+     "shoulders": -20,
+     "hips": 30,
+     "torso": 10,
+     "legs": 20,
+     "arms": -10,
+     "head": 5
+    },
+    "reg": {
+     "glutes": 40,
+     "arms": -30,
+     "back": 20
+    }
+   },
+   "tone": 0.6
+  },
+  "angles": {
+   "shoulderL": {
+    "x": 60,
+    "z": -50
+   },
+   "elbowL": {
+    "x": 100
+   },
+   "shoulderR": {
+    "x": -30,
+    "z": -10
+   },
+   "elbowR": {
+    "x": 20
+   },
+   "hipL": {
+    "z": -30
+   },
+   "hipR": {
+    "z": -15,
+    "x": 30
+   }
+  }
+ },
+ "femfat": {
+  "raw": true,
+  "layer": "fat",
+  "avatar": {
+   "b": {
+    "fem": 1,
+    "bust": 60,
+    "mass": 40,
+    "fat": 25,
+    "place": 30,
+    "fr": {
+     "height": 168,
+     "shoulders": -10,
+     "hips": 20,
+     "torso": 0,
+     "legs": 10,
+     "arms": 0,
+     "head": 0
+    },
+    "reg": {
+     "glutes": 30
+    }
+   },
+   "tone": 0.55
+  }
+ }
 }

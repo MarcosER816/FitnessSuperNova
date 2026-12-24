@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertTrue
@@ -19,14 +20,15 @@ import kotlin.math.max
 class SimParityTest {
     private val st by lazy { Json.parseToJsonElement(File("src/main/assets/avatar/sim.json").readText()).jsonObject }
 
-    private class Scene(val meta: JsonObject, val arr: Fsnb)
+    private class Scene(val name: String, val meta: JsonObject, val arr: Fsnb)
+    private val scenes by lazy { Json.parseToJsonElement(File("../tools/native_scenes/parity.json").readText()).jsonObject }
 
     private val body by lazy { Fsnb(java.nio.ByteBuffer.wrap(java.util.zip.GZIPInputStream(File("src/main/assets/avatar/body.bin.gz").inputStream()).use { it.readBytes() })) }
     private val meta by lazy { AvatarMeta.parse(File("src/main/assets/avatar/native.json").readText()) }
 
     private fun scene(name: String): Scene {
         val dir = File("src/test/resources/native")
-        return Scene(Json.parseToJsonElement(File(dir, "$name.json").readText()).jsonObject, Fsnb.of(File(dir, "$name.bin").readBytes()))
+        return Scene(name, Json.parseToJsonElement(File(dir, "$name.json").readText()).jsonObject, Fsnb.of(File(dir, "$name.bin").readBytes()))
     }
 
     /** the port posed as the scene: its build, its angles, no collisions, effort or jiggle */
@@ -45,6 +47,8 @@ class SimParityTest {
             sk.bones[i].a = Ang(g("x"), g("y"), g("z"), g("g"))
             sk.bones[i].bend = 0.0
         }
+        val kg = scenes[s.name]!!.jsonObject["kg"]?.jsonPrimitive?.double ?: 0.0
+        sk.kgL = kg; sk.kgR = kg; fb.gripScale()
         sk.solveFK(); sk.plantToes(); fb.solveFibers()
         fb.ACTV.fill(0f)
         fb.buildGrid()
@@ -64,9 +68,19 @@ class SimParityTest {
             fun g(k: String) = a[k]?.jsonPrimitive?.double ?: 0.0
             sim.sk.bones[i].a = Ang(g("x"), g("y"), g("z"), g("g")); sim.sk.bones[i].bend = 0.0
         }
-        sim.pose()
+        val sc = scenes[s.name]!!.jsonObject
+        val kg = sc["kg"]?.jsonPrimitive?.double ?: 0.0
+        sim.handKg = kg; sim.sk.kgL = kg; sim.sk.kgR = kg; sim.fb.gripScale()
+        sim.fb.glideOn = false
+        sim.sk.solveFK()
+        val range = sc["range"]?.jsonPrimitive?.content == "true"
+        val uL = if (range) sim.range.resolveLegs() else null; val uA = if (range) sim.range.resolveArms() else null
+        sim.sk.plantToes(); sim.fb.solveFibers()
         sim.fb.ACTV.fill(0f)
         sim.fb.buildGrid(); sim.skinCpu()
+        sc["effort"]?.jsonPrimitive?.int?.let { n -> sim.effort.solveEffort(n) }
+        if (range) assertTrue("${s.name}: arms and legs had to give way", uA != null && uL != null)
+        uA?.invoke(); uL?.invoke()
         return sim
     }
 
@@ -78,7 +92,8 @@ class SimParityTest {
 
     private fun check(name: String) {
         val s = scene(name)
-        val fb = run(s)
+        val sim = runSim(s)
+        val fb = sim.fb
         val out = StringBuilder()
         var ok = true
         fun cmp2(k: String, mine: FloatArray, ref: FloatArray) {
@@ -97,10 +112,9 @@ class SimParityTest {
         cmp("XN", fb.XN, 2e-3)
         cmp("GRID", fb.GRID, 5e-4)
         cmp("STR", fb.STR, 2e-3)
-        val sim = runSim(s)
-        cmp("GRID", sim.fb.GRID, 5e-4)
         cmp("DEL", sim.DEL, 5e-4)
         cmp("FAT", sim.FAT, 5e-4)
+        cmp("EFF", sim.effort.EFF, 2e-3)
         // the skin passes' settings
         val U = sim.skinU(); val R = AvatarMeta.skinU(s.meta["skinU"]!!.jsonObject)
         for ((k, a, b) in listOf(Triple("uDf", U.uDf, R.uDf), Triple("uFc", U.uFc, R.uFc), Triple("uBust", U.uBust, R.uBust), Triple("uPl", U.uPl, R.uPl), Triple("uBend", U.uBend, R.uBend),
@@ -114,4 +128,7 @@ class SimParityTest {
     @Test fun pose() = check("pose")
     @Test fun female() = check("fem")
     @Test fun big() = check("big")
+    @Test fun femaleFatLayer() = check("femfat")
+    @Test fun armsAndLegsGiveWay() = check("cross")
+    @Test fun armsGiveWayToTheBust() = check("fcross")
 }

@@ -11,6 +11,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -38,6 +39,9 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
     var line = false
     private var bend = 0.0
 
+    val effort by lazy { Effort(this) }
+    val range by lazy { Range(this, st) }
+
     init {
         fb.rebase(); fb.restWidths()
         pose()
@@ -64,6 +68,28 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
     /** the current angles solved: bones, then fibers (no collisions or effort yet) */
     fun pose() {
         sk.solveFK(); sk.plantToes(); fb.solveFibers()
+    }
+
+    /**
+     * One step of the simulation (simulate in 60_app.js): the pose solved, who works to hold it, and the time behind it.
+     * [moving]: the pose changes every frame (fewer effort sweeps); [settle]: jump to rest, no lag or jiggle.
+     */
+    fun step(dt: Double, moving: Boolean, settle: Boolean): Boolean {
+        fb.glideOn = !settle; fb.glideMore = false
+        sk.solveFK()
+        val undo = range.resolveLegs(); val undoA = range.resolveArms()
+        sk.plantToes(); fb.solveFibers()
+        for (r in fb.rows) r.g = fb.growth(r)
+        effort.solveEffort(if (moving) 10 else 30)
+        undoA?.invoke(); undo?.invoke()
+        return effort.liveStep(dt, settle) || fb.glideMore
+    }
+
+    /** standing still, everything settled: the frame for views without a movement */
+    fun restFrame(): AvatarFrame {
+        effort.brace.clear(); effort.braceBy = 0.0
+        step(.016, false, true)
+        return frame()
     }
 
 
@@ -132,21 +158,22 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
     fun setMotion(m: Mot?) {
         if (m?.key == mot?.key && (m == null) == (mot == null)) return
         if (m == null) {
-            mot = null; sk.rootOn = false; sk.handsSet = false; sk.kgL = 0.0; sk.kgR = 0.0; fb.gripScale()
+            mot = null; effort.brace.clear(); effort.braceBy = 0.0; sk.rootOn = false; sk.handsSet = false; sk.kgL = 0.0; sk.kgR = 0.0; fb.gripScale()
             for (b in sk.bones) b.a = Ang()
             props = null
             return
         }
         mot = m
+        effort.braceBy = 1.0
         sk.handsSet = true; sk.kgL = m.holdL; sk.kgR = m.holdR; fb.gripScale()
         sk.rootOn = true; sk.anchorShift = { anchorShift() }
         buildProps(m)
     }
 
-    /** the pose at [t] seconds; true while it moves */
+    /** the pose at [t] seconds into the movement (its speed already counted); true while it moves */
     fun motionPose(t: Double): Boolean {
         val m = mot ?: return false
-        val moving = m.at(t * m.speed)
+        val moving = m.at(t)
         val nj = m.bones.size
         for (j in 0 until nj) {
             val b = sk.bi[m.bones[j]]?.let { sk.bones[it] } ?: continue
@@ -163,6 +190,8 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
         val R = sk.rootR
         R[0] = x[0]; R[1] = y[0]; R[2] = z[0]; R[3] = x[1]; R[4] = y[1]; R[5] = z[1]; R[6] = x[2]; R[7] = y[2]; R[8] = z[2]
         sk.rootJ[0] = r[1] * .93 + r[3]; sk.rootJ[1] = r[5] * .93 + r[7]; sk.rootJ[2] = r[9] * .93 + r[11]
+        effort.brace.clear()
+        for ((id, v) in m.work) effort.brace[id] = m.lerpF(v, 1)
         return moving
     }
 
@@ -223,22 +252,73 @@ class AvatarSim(st: JsonObject, private val meta: AvatarMeta, private val skinO0
         }
     }
 
+    // ---------- loads ----------
+    /** body weight, kg (30_sim.js weight) */
+    fun weight(): Double { val h = build.fr["height"]!! / 100; val m = build.mass; return h * h * mix(19.1 + .0457 * m + .00028 * m * m, 14.64 + .000625 * m * m, build.fem) / (1 - build.fat / 100) }
+    class Force(val b: Int, val p: DoubleArray, val f: DoubleArray)
+    class Loads(val list: List<Force>, val down: Double)
+    private val hand = meta.GRIP.map { it.toDouble() }.toDoubleArray()
+    /** weight held in each hand without a movement (the page's handKg) */
+    var handKg = 0.0
+    private val ANCH_BONE = mapOf("gripL" to "gripL", "gripR" to "gripR", "feet" to "ankleL", "shinL" to "kneeL", "shinR" to "kneeR", "hips" to "pelvis", "back" to "t3")
+    /** what the weights in the hands (and on the back, hips, feet or shins) pull with, in newtons, and where */
+    fun loadsNow(): Loads {
+        val list = ArrayList<Force>(); var down = 0.0
+        val m = mot
+        if (m == null) {
+            if (handKg != 0.0) for (S in listOf("L", "R")) {
+                val b = sk.bi["wrist$S"]!!
+                list.add(Force(b, sk.ptB(b, if (S == "L") hand else doubleArrayOf(-hand[0], hand[1], hand[2])), doubleArrayOf(0.0, -handKg * Effort.GR, 0.0))); down += handKg * Effort.GR
+            }
+            return Loads(list, down)
+        }
+        for (L in m.loads) {
+            val split = when (L.at) { "grips" -> listOf("gripL", "gripR"); "feet" -> listOf("feetL", "feetR"); "shins" -> listOf("shinL", "shinR"); else -> listOf(L.at) }
+            for (k in split) {
+                val p = when (k) { "feetL" -> bp("ankleL", doubleArrayOf(.125, .025, .09)); "feetR" -> bp("ankleR", doubleArrayOf(-.125, .025, .09)); else -> anch(k) } ?: continue
+                val b = sk.bi[when (k) { "feetL" -> "ankleL"; "feetR" -> "ankleR"; else -> ANCH_BONE[k] ?: "pelvis" }]!!
+                val kg = L.kg / split.size
+                var dir = L.pulley?.let { q -> DoubleArray(3) { q[it] - p[it] } } ?: L.dir?.let { d -> DoubleArray(3) { -d[it] } } ?: doubleArrayOf(0.0, -1.0, 0.0)
+                val l = vlen(dir).takeIf { it != 0.0 } ?: 1.0
+                dir = DoubleArray(3) { dir[it] * kg * Effort.GR / l }
+                list.add(Force(b, p, dir)); down -= min(0.0, dir[1])
+            }
+        }
+        return Loads(list, down)
+    }
+    class Contact(val b: Int, val p: DoubleArray, val f: Double)
+    class Contacts(val feet: Double, val list: List<Contact>)
+    /** what holds the body up besides the feet on the floor: the bar in the hands, a bench, a seat, the knees, the floor */
+    fun contactsNow(tot: Double): Contacts {
+        val s = mot?.support
+        if (s == null || s == "feet") return Contacts(1.0, emptyList())
+        if (s == "hang" || s == "dip") return Contacts(0.0, listOf("L", "R").map { S -> Contact(sk.bi["wrist$S"]!!, jp("grip$S"), tot / 2) })
+        val kinds = mapOf("knees" to (4 or 8), "floor" to 15, "bench" to 3, "seat" to 2, "upper_back" to 1)[s] ?: 15
+        val list0 = if (s == "knees") SHIN else PT
+        val k = roundK(); val lo = lowestOf(kinds, list0)
+        val on = list0.filter { it.kind and kinds != 0 && sk.ptB(it.b, it.p)[1] - it.r * k < lo + .04 }
+        val feet = if (s == "seat") .25 else if (s == "upper_back") .5 else if (s == "bench" && soleY() < .03) .4 else 0.0
+        val f = tot * (1 - feet) / max(1, on.size)
+        return Contacts(feet, on.map { p -> val w = sk.ptB(p.b, p.p); Contact(p.b, doubleArrayOf(w[0], w[1] - p.r * k, w[2]), f) })
+    }
+
     // ---------- fat ----------
     fun tissue() = look.breast && build.fem > .5 && !line && (layer == "muscle" || half)
-    private fun fatPl(): FloatArray { val p = build.place / 100; return if (p > 0) floatArrayOf((1 - .68 * p).toFloat(), (1 + .55 * p).toFloat()) else floatArrayOf((1 - .28 * p).toFloat(), (1 + .68 * p).toFloat()) }
+    internal fun fatPlD(): DoubleArray { val p = build.place / 100; return if (p > 0) doubleArrayOf(1 - .68 * p, 1 + .55 * p) else doubleArrayOf(1 - .28 * p, 1 + .68 * p) }
+    private fun fatPl(): FloatArray = fatPlD().let { floatArrayOf(it[0].toFloat(), it[1].toFloat()) }
     private fun tab(L: Array<DoubleArray>, x: Double): Double {
         var i = 0
         while (i < L.size - 2 && x > L[i + 1][0]) i++
         return mix(L[i][1], L[i + 1][1], (x - L[i][0]) / (L[i + 1][0] - L[i][0]))
     }
-    private fun femC(): DoubleArray {
+    internal fun femC(): DoubleArray {
         val p = build.place / 100
         return doubleArrayOf(
             tab(arrayOf(doubleArrayOf(4.0, .03), doubleArrayOf(12.0, .24), doubleArrayOf(18.0, .52), doubleArrayOf(28.0, 1.0), doubleArrayOf(36.0, 1.46), doubleArrayOf(45.0, 2.0)), build.fat) * (1 + (if (p > 0) .28 else .22) * p),
             tab(arrayOf(doubleArrayOf(4.0, .02), doubleArrayOf(12.0, .18), doubleArrayOf(18.0, .42), doubleArrayOf(28.0, 1.0), doubleArrayOf(36.0, 2.2), doubleArrayOf(45.0, 3.9)), build.fat) * (1 - (if (p > 0) .42 else .45) * p))
     }
     private fun femG(up: Double): Double { val f = build.fat; return if (f < 21) .06 + .94 * clamp((f - 4) / 17, 0.0, 1.0).pow(1.15) else 1 + up * (f - 21) / 12 }
-    private fun bustC(): DoubleArray {
+    internal fun bustC(): DoubleArray {
         val T = arrayOf(doubleArrayOf(4.0, .42), doubleArrayOf(12.0, .68), doubleArrayOf(21.0, 1.0), doubleArrayOf(28.0, 1.22), doubleArrayOf(36.0, 1.46), doubleArrayOf(45.0, 1.72))
         val f = build.fat
         var i = 0

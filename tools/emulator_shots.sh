@@ -31,3 +31,4 @@ shot bench --es motion "Bench\ press"
 shot squat --es motion Squat --es body fem --es layer skin
 shot curl --es motion "Biceps\ curl" --ez anatomy true
 shot pullup --es motion Pull-up
+shot curl_effort --es motion "Biceps\ curl" --ez effort true

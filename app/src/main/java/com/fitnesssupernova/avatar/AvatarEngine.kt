@@ -86,9 +86,9 @@ object AvatarEngine {
             val bj = body.ints("skin", "bJ")
             val s = AvatarSim(st, m, body.floatArray("skin", "O0"), IntArray(bj.capacity()) { bj.get(it) }, body.floatArray("skin", "bW"), r.floatArray("d", "PA"))
             val saved = avatarJson()
-            s.applySaved(saved); s.pose()
+            s.applySaved(saved)
             applied = saved
-            val f = s.frame()
+            val f = s.restFrame()
             g.updateBody(f, false)
             meta = m; gpu = g; rest = f; sim = s; shownFrame = f
             Log.i("Avatar", "native avatar ready in ${SystemClock.elapsedRealtime() - t0} ms (simulation ${SystemClock.elapsedRealtime() - t1} ms)")
@@ -183,8 +183,8 @@ object AvatarEngine {
         applied = j
         EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)
         s.setMotion(null)
-        s.applySaved(j); s.pose()
-        val f = s.frame()
+        s.applySaved(j)
+        val f = s.restFrame()
         g.updateBody(f, false); g.setProps(null)
         rest = f; shownFrame = f
         g.skinFor = ""
@@ -203,14 +203,18 @@ object AvatarEngine {
             if (v.egl == EGL14.EGL_NO_SURFACE || v.opts.w < 2 || v.opts.h < 2) continue
             val moving = v.step(dt)
             if (!(moving || v.dirty || v.live())) continue
+            // cleared before drawing: a change the app makes while this frame is drawn asks for the next one
+            v.dirty = false
             if (!EGL14.eglMakeCurrent(display, v.egl, v.egl, context)) { dropSurface(v); continue }
             if (last !== v) { g.lost(); last = v }
             // the body this view shows: standing, or its movement at this moment
             val m = v.mot
             val f = if (m == null) rest!! else {
-                if (s.mot !== m) { s.setMotion(m); g.setProps(s.props) }
-                s.motionPose((ns - v.motT0) / 1e9)
-                s.pose(); s.propUpdate()
+                var settle = false
+                if (s.mot !== m) { settle = s.mot?.key != m.key; s.setMotion(m); g.setProps(s.props) }
+                val moving = s.motionPose(v.motionTime(ns))
+                v.simLive = s.step(dt.toDouble(), moving, settle)
+                s.propUpdate()
                 s.frame().also { g.setProps(s.props) }
             }
             if (f !== shownFrame) { g.updateBody(f, m != null && (m.holdL > 0 || m.holdR > 0)); shownFrame = f; if (m == null) g.setProps(null) }
@@ -224,9 +228,8 @@ object AvatarEngine {
             g.draw(v.opts, f, s.skinU())
             if (debug && drawn < 3) { android.opengl.GLES30.glFinish(); drawn++; Log.i("Avatar", "avatar drawn: ${v.opts.layer} in ${SystemClock.elapsedRealtime() - td} ms") }
             EGL14.eglSwapBuffers(display, v.egl)
-            v.dirty = false
             v.pending?.let { (x, y) -> v.pending = null; val r = g.pick(v.opts, x, y); main.post { v.picked(r) } }
-            if (moving || v.live()) more = true
+            if (moving || v.live() || v.dirty) more = true
         }
         if (more) tick() else lastNs = 0L
     }

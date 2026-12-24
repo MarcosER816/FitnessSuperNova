@@ -48,6 +48,13 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     /** the movement this view plays (null: the figure stands) and when it started */
     @Volatile var mot: Mot? = null
     var motT0 = 0L
+    /** the app's clock for the movement (a workout's tempo), or null: it runs on its own */
+    @Volatile var clock: com.fitnesssupernova.gl.MotionClock? = null
+    /** the simulation still settles (effort, jiggle): set by the engine */
+    @Volatile var simLive = false
+
+    /** seconds into the movement now */
+    fun motionTime(ns: Long): Double { val m = mot ?: return 0.0; return clock?.now() ?: ((ns - motT0) / 1e9 * m.speed) }
     private var framed: DoubleArray? = null
 
     var onPick: (String?) -> Unit = {}
@@ -118,6 +125,10 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     }
 
     fun apply(p: BodyProps) {
+        if (clock !== p.clock) {
+            clock = p.clock
+            p.clock?.listener = { dirty = true; AvatarEngine.wake() }
+        }
         val m = AvatarEngine.meta
         props = p
         if (m == null || width == 0 || height == 0) return
@@ -178,7 +189,7 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     }
 
     /** the blinking muscle needs every frame */
-    fun live() = look.blink != null || (mot?.frames ?: 0) > 1
+    fun live() = look.blink != null || simLive || (mot?.frames ?: 0) > 1 && clock?.running != false
 
     // ---------- camera ----------
     /** one frame of the camera easing to its goal; true while it moves */
