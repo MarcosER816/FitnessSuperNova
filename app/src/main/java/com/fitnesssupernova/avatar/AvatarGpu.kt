@@ -17,6 +17,9 @@ import kotlin.math.tan
 /** What one view of the avatar shows (the page's opt, sel and cam). */
 class ViewOpts {
     var layer = "muscle"
+    /** where the light comes from, degrees (NaN: the page's default) */
+    var lightAz = Float.NaN
+    var lightEl = Float.NaN
     var fib = true
     var sh = true
     var eff = false
@@ -75,6 +78,7 @@ class AvatarGpu(private val m: AvatarMeta) {
     var shDirty = true
     /** the layer and look the skin was last carried to */
     var skinFor = ""
+    private var told = false
     private val vao = IntArray(1)
 
     /** log GL errors and what the skin passes produce (the debug demo turns it on) */
@@ -93,7 +97,10 @@ class AvatarGpu(private val m: AvatarMeta) {
         val f = m.order(ByteOrder.nativeOrder()).asFloatBuffer()
         val lo = FloatArray(4) { 1e9f }; val hi = FloatArray(4) { -1e9f }; var nan = 0
         for (i in 0 until n) for (k in 0 until 4) { val v = f.get(i * stride + k); if (v.isNaN()) nan++ else { lo[k] = minOf(lo[k], v); hi[k] = maxOf(hi[k], v) } }
-        android.util.Log.i("Avatar", "$tag: lo=${lo.joinToString()} hi=${hi.joinToString()} nan=$nan first=${(0 until 8).map { f.get(it) }}")
+        // the fat under the skin: q1.w of the skin passes holds min(t, .9) + whole millimetres of bust
+        var fat = 0; var tMax = 0f; var tSum = 0.0
+        if (stride == 8) for (i in 0 until n) { val w = f.get(i * 8 + 7); val t = w - kotlin.math.floor(w); if (t > .001f) fat++; tMax = maxOf(tMax, t); tSum += t }
+        android.util.Log.i("Avatar", "$tag: lo=${lo.joinToString()} hi=${hi.joinToString()} nan=$nan fat>1mm=$fat/$n tMax=$tMax tMean=${tSum / n}")
         glUnmapBuffer(GL_ARRAY_BUFFER)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }
@@ -461,6 +468,12 @@ class AvatarGpu(private val m: AvatarMeta) {
         glUniform1f(u0["uFem"], U.uFem); glUniform1f(u0["uPush"], U.uPush); glUniform2fv(u0["uBust"], 1, U.uBust, 0); glUniform2fv(u0["uPl"], 1, U.uPl, 0)
         glUniform4fv(u0["uBend"], 1, U.uBend, 0); glUniform4fv(u0["uBend2"], 1, U.uBend2, 0)
         check("skin uniforms")
+        if (debug && !told) {
+            told = true
+            val mx = IntArray(1); glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, mx, 0)
+            android.util.Log.i("Avatar", "skin: max attribs ${mx[0]}, pS0 attributes ${SKA.keys.joinToString { "$it@" + glGetAttribLocation(u0.id, it) }}, " +
+                "uFc ${U.uFc.joinToString()}@${u0["uFc"]} uFem ${U.uFem}@${u0["uFem"]} uFat ${U.uFat}@${u0["uFat"]}")
+        }
         run(o.v0, o.tmp); check("pS0"); probe("pS0 tmp", o.tmp, o.nv, 8); load(); check("load")
         bind(8, o.nb)
         val u = pS1
@@ -536,7 +549,7 @@ class AvatarGpu(private val m: AvatarMeta) {
     }
 
     fun lightDir(v: ViewOpts): FloatArray {
-        val a = Math.toRadians(m.lightAz.toDouble()) + v.cam.az; val e = Math.toRadians(m.lightEl.toDouble())
+        val a = Math.toRadians((if (v.lightAz.isNaN()) m.lightAz else v.lightAz).toDouble()) + v.cam.az; val e = Math.toRadians((if (v.lightEl.isNaN()) m.lightEl else v.lightEl).toDouble())
         return floatArrayOf((sin(a) * cos(e)).toFloat(), sin(e).toFloat(), (cos(a) * cos(e)).toFloat())
     }
 

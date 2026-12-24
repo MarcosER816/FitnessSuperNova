@@ -45,6 +45,7 @@ object AvatarEngine {
     var meta: AvatarMeta? = null
         private set
     private var sim: AvatarSim? = null
+    private var simJson: kotlinx.serialization.json.JsonObject? = null
     /** the user's saved avatar (Prefs.avatar), as the app keeps it */
     var avatarJson: () -> String? = { null }
     private var applied: String? = null
@@ -83,6 +84,7 @@ object AvatarEngine {
             val t1 = SystemClock.elapsedRealtime()
             // the simulation: skeleton, fibers and the skin's CPU half, on the user's own avatar
             val st = kotlinx.serialization.json.Json.parseToJsonElement(ctx.assets.open("avatar/sim.json").use { String(it.readBytes()) }) as kotlinx.serialization.json.JsonObject
+            simJson = st
             val bj = body.ints("skin", "bJ")
             val s = AvatarSim(st, m, body.floatArray("skin", "O0"), IntArray(bj.capacity()) { bj.get(it) }, body.floatArray("skin", "bW"), r.floatArray("d", "PA"))
             val saved = avatarJson()
@@ -91,6 +93,7 @@ object AvatarEngine {
             val f = s.restFrame()
             g.updateBody(f, false)
             meta = m; gpu = g; rest = f; sim = s; shownFrame = f
+            if (views.any { it.editor }) openEditor()
             Log.i("Avatar", "native avatar ready in ${SystemClock.elapsedRealtime() - t0} ms (simulation ${SystemClock.elapsedRealtime() - t1} ms)")
             main.post { status = Status.READY; error = null }
             tick()
@@ -136,11 +139,121 @@ object AvatarEngine {
     }
 
     // ---------- views ----------
-    fun attach(v: AvatarView) = gl.post { if (v !in views) views.add(v); tick() }
+    fun attach(v: AvatarView) = gl.post { if (v !in views) views.add(v); if (v.editor) openEditor(); tick() }
     fun detach(v: AvatarView) = gl.post {
         views.remove(v)
         dropSurface(v)
         if (last === v) last = null
+        if (v.editor && views.none { it.editor }) closeEditor()
+    }
+
+    // ---------- the avatar editor (AvatarEdit) ----------
+    private var edit: AvatarEdit? = null
+    private var edFrame: AvatarFrame? = null
+    private var edSent = 0L
+    private var edPushNow = false
+    private var keepAt = 0L
+    private val edWait = ArrayList<Pair<String, Any?>>()
+    /** the editor's panel state and catalog, for the app's panel (gl/Avatar.ed, edCat); called on the main thread */
+    var onEdState: (String?) -> Unit = {}
+    var onEdCat: (String?) -> Unit = {}
+    /** keeps the avatar the editor made (Prefs.avatar); called on the main thread */
+    var saveAvatar: (String) -> Unit = {}
+
+    /** one of the editor's controls (FSN.ed in the page) */
+    fun ed(cmd: String, arg: Any? = null) = gl.post {
+        // before the editor is open (the body still loading) the panel's commands wait for it
+        val e = edit ?: run { if (edWait.size < 64) edWait.add(cmd to arg); return@post }
+        e.cmd(cmd, arg)
+        edPushNow = true
+        for (v in views) if (v.editor) v.dirty = true
+        tick()
+    }
+
+    private fun openEditor() {
+        val s = sim ?: return
+        if (edit == null) {
+            val st = simJson ?: return
+            edit = AvatarEdit(s, st)
+        }
+        val e = edit!!
+        s.setMotion(null)
+        e.open(avatarJson())
+        for ((c, x) in edWait) e.cmd(c, x)
+        edWait.clear()
+        edFrame = null; edPushNow = true
+        val cat = e.catalog()
+        main.post { onEdCat(cat) }
+    }
+
+    private fun closeEditor() {
+        val s = sim ?: return
+        val e = edit ?: return
+        val g = gpu ?: return
+        val j = e.savedNow()
+        main.post { saveAvatar(j); onEdState(null) }
+        // other views show the figure standing, relaxed and empty-handed
+        for (b in s.sk.bones) b.a = Ang()
+        s.effort.HOLD.fill(0f); s.effort.tense = 0.0; s.effort.squeeze = 0.0; s.effort.brace.clear(); s.effort.braceBy = 0.0
+        s.handKg = 0.0; s.sk.kgL = 0.0; s.sk.kgR = 0.0; s.fb.gripScale()
+        s.half = false; s.line = false
+        applied = j
+        EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)
+        val f = s.restFrame()
+        g.updateBody(f, false); g.setProps(null)
+        rest = f; shownFrame = f; edFrame = null
+        for (v in views) { v.dirty = true; v.shDirty = true }
+    }
+
+    /** the editor's figure for this frame: its build and pose move on, then the simulation */
+    private fun editorFrame(v: AvatarView, s: AvatarSim, g: AvatarGpu, ns: Long, dt: Float): AvatarFrame? {
+        val e = edit ?: return null
+        val VP = g.viewProj(v.opts)
+        val dp = v.resources.displayMetrics.density
+        val vw = v.width / dp; val vh = v.height / dp
+        fun ndc(p: DoubleArray): DoubleArray? {
+            val x = VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12]; val y = VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13]
+            val w = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]
+            return if (w <= 1e-6) null else doubleArrayOf(x / w * .5 + .5, .5 - y / w * .5)
+        }
+        e.scr = { p -> ndc(p)?.let { doubleArrayOf(it[0] * vw, it[1] * vh) } ?: doubleArrayOf(0.0, 0.0) }
+        e.eye = { v.opts.cam.eye().map { it.toDouble() }.toDoubleArray() }
+        val moved = e.tick(ns / 1e6)
+        if (moved || e.simDirty || e.live || edFrame == null) {
+            val settle = e.settle
+            e.settle = false; e.simDirty = false
+            s.layer = e.layer; s.half = e.half; s.line = e.line
+            e.live = s.step(dt.toDouble(), moved, settle)
+            edFrame = s.frame()
+            g.setProps(null)
+        }
+        v.simLive = moved || e.live
+        e.flyGoal?.let { v.goTo(it); e.flyGoal = null }
+        e.viewGoal?.let { v.fitTo(it[0].toFloat(), it[1].toFloat()); e.viewGoal = null }
+        if (e.refit) { e.refit = false; v.refit() }
+        // kept a moment after the last change, not on every step of a slider
+        val tk = SystemClock.elapsedRealtime()
+        if (e.keepNow) { e.keepNow = false; keepAt = tk + 400 }
+        if (keepAt in 1..tk) { keepAt = 0; val j = e.savedNow(); main.post { saveAvatar(j) } }
+        if (keepAt > 0) v.simLive = true
+        val o = v.opts
+        if (o.lightAz != e.lightAz.toFloat() || o.lightEl != e.lightEl.toFloat() || o.layer != e.layer || o.half != e.half || o.sh != e.sh) v.shDirty = true
+        o.layer = e.layer; o.fib = e.fib; o.sh = e.sh; o.eff = e.effOn; o.half = e.half; o.line = e.line; o.iso = e.iso
+        o.anySel = e.seeIn(); o.lightAz = e.lightAz.toFloat(); o.lightEl = e.lightEl.toFloat()
+        s.look.tone = e.tone; s.look.breast = e.breast; s.look.fib = e.fib; s.look.sh = e.sh
+        // the joint dots, where the joints are on the screen (0..1 of the view)
+        v.dots = if (e.pose) FloatArray(e.jointBones.size * 2).also { d ->
+            for ((k, i) in e.jointBones.withIndex()) { val q = ndc(s.sk.JP[i]); d[k * 2] = q?.get(0)?.toFloat() ?: -1f; d[k * 2 + 1] = q?.get(1)?.toFloat() ?: -1f }
+        } else null
+        v.dotBones = e.jointBones; v.dotSel = e.joint
+        v.dotsChanged()
+        val t = SystemClock.elapsedRealtime()
+        if (edPushNow || t - edSent > 150) {
+            edPushNow = false; edSent = t
+            val j = e.state()
+            main.post { onEdState(j) }
+        }
+        return edFrame
     }
 
     /** a view's SurfaceTexture came (or changed size) */
@@ -208,8 +321,9 @@ object AvatarEngine {
             if (!EGL14.eglMakeCurrent(display, v.egl, v.egl, context)) { dropSurface(v); continue }
             if (last !== v) { g.lost(); last = v }
             // the body this view shows: standing, or its movement at this moment
-            val m = v.mot
-            val f = if (m == null) rest!! else {
+            val m = if (v.editor) null else v.mot
+            val ef = if (v.editor) editorFrame(v, s, g, ns, dt) ?: continue else null
+            val f = if (ef != null) ef else if (m == null) rest!! else {
                 var settle = false
                 if (s.mot !== m) { settle = s.mot?.key != m.key; s.setMotion(m); g.setProps(s.props) }
                 val moving = s.motionPose(v.motionTime(ns))
@@ -217,13 +331,15 @@ object AvatarEngine {
                 s.propUpdate()
                 s.frame().also { g.setProps(s.props) }
             }
-            if (f !== shownFrame) { g.updateBody(f, m != null && (m.holdL > 0 || m.holdR > 0)); shownFrame = f; if (m == null) g.setProps(null) }
-            v.opts.kg = m != null && (m.holdL > 0 || m.holdR > 0)
+            val kg = if (v.editor) s.sk.kgL > 0 || s.sk.kgR > 0 else m != null && (m.holdL > 0 || m.holdR > 0)
+            if (f !== shownFrame) { g.updateBody(f, kg); shownFrame = f; if (m == null) g.setProps(null) }
+            v.opts.kg = kg
             if (v.shDirty) { g.shDirty = true; v.shDirty = false }
             v.opts.fem = s.build.fem.toFloat(); v.opts.height = s.build.fr["height"]!!.toFloat()
             v.opts.tone = s.look.tone.toFloat(); v.opts.breast = s.look.breast; v.opts.fib = s.look.fib; v.opts.sh = s.look.sh
             s.layer = v.opts.layer
-            g.pushRows(v.dyn(f))
+            if (!v.editor) { s.half = false; s.line = false }
+            g.pushRows(if (v.editor) edit!!.dyn(f) else v.dyn(f))
             val td = SystemClock.elapsedRealtime()
             g.draw(v.opts, f, s.skinU())
             if (debug && drawn < 3) { android.opengl.GLES30.glFinish(); drawn++; Log.i("Avatar", "avatar drawn: ${v.opts.layer} in ${SystemClock.elapsedRealtime() - td} ms") }

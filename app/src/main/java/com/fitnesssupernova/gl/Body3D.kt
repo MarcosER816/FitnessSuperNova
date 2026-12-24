@@ -77,6 +77,10 @@ object Avatar {
         private set
 
     /** tests: shows the editor's panel with a state taken from the page (no WebView there) */
+    /** the native editor's state (avatar/AvatarEdit.kt) */
+    fun nativeState(state: String?) { ed = state?.let { JSONObject(it) } }
+    fun nativeCatalog(catalog: String?) { edCat = catalog?.let { JSONObject(it) } }
+
     fun preview(state: String?, catalog: String?) {
         ed = state?.let { JSONObject(it) }
         edCat = catalog?.let { JSONObject(it) }
@@ -84,6 +88,7 @@ object Avatar {
 
     /** runs one of the editor's controls (FSN.ed): [arg] is a String, a number, a Map or null */
     fun ed(cmd: String, arg: Any? = null) {
+        if (native()) { com.fitnesssupernova.avatar.AvatarEngine.ed(cmd, arg); return }
         if (!ready) return
         send("FSN.ed(${quote(cmd)},${jsonOf(arg)})", raw = true)
     }
@@ -413,6 +418,7 @@ fun AvatarEditor(modifier: Modifier = Modifier, colors: AppColors = AppColors())
         Box(modifier.background(Color(0xFF1B1F2A)), contentAlignment = Alignment.Center) { Text("Avatar editor", color = Color.Gray) }
         return
     }
+    if (Avatar.native()) { com.fitnesssupernova.avatar.NativeAvatarEditor(modifier, colors.background.toInt(), colors.blue.toInt()); return }
     AvatarSlot(modifier) { s -> s.editor = true; s.props = BodyProps(background = colors.background.toInt()); s.theme = editorTheme(colors) }
 }
 

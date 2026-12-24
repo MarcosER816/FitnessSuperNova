@@ -32,3 +32,5 @@ shot squat --es motion Squat --es body fem --es layer skin
 shot curl --es motion "Biceps\ curl" --ez anatomy true
 shot pullup --es motion Pull-up
 shot curl_effort --es motion "Biceps\ curl" --ez effort true
+shot editor --es body fem --es editor "pose=Double\ biceps;tog=tPose"
+shot editor_fat --es editor "body=Heavy;layer=fat"

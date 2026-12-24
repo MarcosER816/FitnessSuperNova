@@ -14,7 +14,8 @@ import com.fitnesssupernova.gl.BodyProps
 /**
  * The native avatar alone, set up from the intent (debug builds), so CI can take screenshots of it on an emulator:
  *   adb shell am start -n com.fitnesssupernova/.AvatarDemoActivity --es layer skin --ez deep true --es group CHEST --es blink bic
- *   (--es motion "Bench press": a movement of anim/Presets.kt; --es body fem|big: another build)
+ *   (--es motion "Bench press": a movement of anim/Presets.kt; --es body fem|big: another build;
+ *   --es editor "pose=Double biceps;tog=tPose": the avatar editor's figure, with these commands of its panel)
  */
 class AvatarDemoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,8 +32,14 @@ class AvatarDemoActivity : ComponentActivity() {
             colors = if (i.getBooleanExtra("status", false)) mapOf("bic" to 0xFF22C55E.toInt(), "pecs" to 0xFFEF4444.toInt(), "pecc" to 0xFFEF4444.toInt(), "rect" to 0xFFF59E0B.toInt()) else emptyMap(),
         )
         val yaw = i.getFloatExtra("yaw", .6f)
+        val editor = i.getStringExtra("editor")
         setContent {
-            NativeBody3D(props, Modifier.fillMaxSize(), initialYaw = yaw, onTap = { Log.i("Avatar", "tap $it") })
+            if (editor != null) com.fitnesssupernova.avatar.NativeAvatarEditor(Modifier.fillMaxSize())
+            else NativeBody3D(props, Modifier.fillMaxSize(), initialYaw = yaw, onTap = { Log.i("Avatar", "tap $it") })
+        }
+        editor?.split(';')?.filter { it.isNotBlank() }?.forEach { c ->
+            val k = c.substringBefore('='); val v = c.substringAfter('=', "")
+            AvatarEngine.ed(k, v.ifEmpty { null })
         }
         AvatarEngine.debug = true
         // a body to show: none (the standard one) or a preset

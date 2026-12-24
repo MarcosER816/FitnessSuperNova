@@ -2241,7 +2241,7 @@ FSN.dump=(o={})=>{if(!ready)return null;if(o.avatar)applySaved(typeof o.avatar==
 // the fixed part of the simulation, for the app's port of it (assets/avatar/sim.json): skeleton, fibers at rest, muscle rows
 FSN.statics=()=>{const A=a=>Array.from(a,v=>Math.round(v*1e9)/1e9);
   return{BONES:BONES.map(b=>({k:b.k,p:b.p,par:b.par,t:b.t||null,sx:b.sx||0,src:b.src||null,swing:b.swing||null,turn:b.turn||0,half:b.half||null,twist:b.twist||null,f:b.f||0,
-      dig:b.dig?b.dig.grip:null,i:b.i||0,ax:b.ax||null,toe:!!b.toe,scap:!!b.scap,end:b.end||null})),
+      dig:b.dig?b.dig.grip:null,i:b.i||0,ax:b.ax||null,toe:!!b.toe,scap:!!b.scap,end:b.end||null,n:b.n||null,eb:b.eb||null})),
     JT:Object.fromEntries(Object.entries(JT).map(([k,v])=>[k,v.d.map(q=>[q[0],q[1],q[2],q[3],q[4]])])),
     TRK:TRK.map(o=>({c:o.c,r:o.r,k:o.k,bc:o.bc,bR:o.bR,b:o.b})),
     DG:DG.map(g=>({k:g.k,pts:g.pts,r:g.r})),
@@ -2249,7 +2249,7 @@ FSN.statics=()=>{const A=a=>Array.from(a,v=>Math.round(v*1e9)/1e9);
     FIB:FIB.map(f=>({r:f.r.i,v:f.v,n0:f.n0,ch:A(f.ch),cs:A(f.cs),bA:f.bA,bB:f.bB,ob:f.ob.map(o=>o.R?{b:o.b,sx:o.sx,p:o.p,q:o.q,R:o.R,cl:A(o.cl)}:{b:o.b,sx:o.sx,c:o.c,r:o.r,cl:A(o.cl)})})),
     ROWS:ROWS.map(r=>({id:r.id,k:r.k,sx:r.sx,S:r.S,sheet:r.sheet,nf:r.F.length,f0:r.f0,W:r.W,H:r.H,wm:r.wm,L0:r.L0,ten:r.ten,type:r.type,
       ta:r.d.ta===undefined?0:r.d.ta,tb:r.d.tb===undefined?0:r.d.tb,sl:r.d.sl||0,L:r.d.L||1,grp:INFO[r.id][1],F0:r.F0})),
-    FLEX,RNG,FIST,FEMB,FEMM,REG,FRAME,HANDP,HW,HU,HL,HN,build:JSON.parse(JSON.stringify(build))}};
+    FLEX,RNG,FIST,FEMB,FEMM,REG,FRAME,HANDP,HW,HU,HL,HN,JTD:Object.fromEntries(Object.entries(JT).map(([k,v])=>[k,v.drag])),REGN,VIEWS,GROUPS,KEYS,INFO,BEST,POSES,BODIES,build:JSON.parse(JSON.stringify(build))}};
 }
 </script>
 </body></html>

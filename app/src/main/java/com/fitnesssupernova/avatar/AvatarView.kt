@@ -58,6 +58,28 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     private var framed: DoubleArray? = null
 
     var onPick: (String?) -> Unit = {}
+
+    // ---------- the avatar editor's figure ----------
+    /** this view is the editor's: the engine runs AvatarEdit for it */
+    var editor = false
+    /** the joint dots: where each joint is on the view (0..1, x then y; -1 off screen), which bones, which is picked */
+    @Volatile var dots: FloatArray? = null
+    @Volatile var dotBones: List<Int> = emptyList()
+    @Volatile var dotSel = -1
+    /** told on the main thread when the dots moved */
+    var onDots: (() -> Unit)? = null
+    private var dotsPosted = false
+    fun dotsChanged() { if (onDots != null && !dotsPosted) { dotsPosted = true; post { dotsPosted = false; onDots?.invoke() } } }
+    private var dragBone = -1
+    private var dragAt = FloatArray(2)
+    /** the camera to a goal: azimuth, elevation, distance, target (fly in 60_app.js) */
+    fun goTo(g: DoubleArray) = synchronized(lock) {
+        goal.az = nearAz(g[0].toFloat()); goal.el = g[1].toFloat(); goal.dist = g[2].toFloat(); goal.tx = g[3].toFloat(); goal.ty = g[4].toFloat(); goal.tz = g[5].toFloat()
+    }
+    /** the whole body from a side */
+    fun fitTo(az: Float, el: Float) = fit(nearAz(az), el)
+    /** the whole body again, from where the camera is (the build changed) */
+    fun refit() = fit(null, null)
     private var props: BodyProps? = null
     private var focusKey: String? = null
     private var shown = false
@@ -220,7 +242,7 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     }
 
     /** the whole body in view (fit in 60_app.js, for a view without the page's controls) */
-    private fun fit(az: Float?, el: Float?) {
+    internal fun fit(az: Float?, el: Float?) {
         val m = AvatarEngine.meta ?: return
         val H = height / density; val W = width / density
         val h = opts.height / 180f
@@ -283,11 +305,25 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                // a joint dot of the editor: drag the joint (the nearest dot, as they can overlap)
+                val d = dots
+                if (e.actionMasked == MotionEvent.ACTION_DOWN && d != null) {
+                    val x = e.x / density; val y = e.y / density; val w = width / density; val h = height / density
+                    var best = -1; var bd = 24f
+                    for (k in 0 until d.size / 2) { if (d[k * 2] < 0) continue; val q = hypot(d[k * 2] * w - x, d[k * 2 + 1] * h - y); if (q < bd) { bd = q; best = k } }
+                    if (best >= 0) { dragBone = dotBones[best]; dragAt[0] = x; dragAt[1] = y; AvatarEngine.ed("joint", dragBone); return true }
+                }
                 val i = e.actionIndex
                 ptr[e.getPointerId(i)] = floatArrayOf(e.getX(i) / density, e.getY(i) / density)
                 if (ptr.size == 1) moved = 0f
             }
             MotionEvent.ACTION_MOVE -> {
+                if (dragBone >= 0) {
+                    val x = e.x / density; val y = e.y / density
+                    AvatarEngine.ed("drag", mapOf("i" to dragBone, "dx" to (x - dragAt[0]).toDouble(), "dy" to (y - dragAt[1]).toDouble()))
+                    dragAt[0] = x; dragAt[1] = y
+                    return true
+                }
                 if (ptr.size == 2 && e.pointerCount >= 2) {
                     val ids = ptr.keys.toList()
                     val a = ptr[ids[0]]!!; val b = ptr[ids[1]]!!
@@ -315,11 +351,12 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
             }
             MotionEvent.ACTION_POINTER_UP -> ptr.remove(e.getPointerId(e.actionIndex))
             MotionEvent.ACTION_UP -> {
+                if (dragBone >= 0) { dragBone = -1; parent?.requestDisallowInterceptTouchEvent(false); return true }
                 ptr.clear()
                 if (moved < 7) AvatarEngine.pick(this, (e.x * scale).toInt(), (e.y * scale).toInt())
                 parent?.requestDisallowInterceptTouchEvent(false)
             }
-            MotionEvent.ACTION_CANCEL -> { ptr.clear(); parent?.requestDisallowInterceptTouchEvent(false) }
+            MotionEvent.ACTION_CANCEL -> { ptr.clear(); dragBone = -1; parent?.requestDisallowInterceptTouchEvent(false) }
         }
         return true
     }
