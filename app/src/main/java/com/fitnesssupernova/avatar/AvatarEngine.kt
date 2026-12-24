@@ -51,6 +51,8 @@ object AvatarEngine {
     private var ticking = false
     private var lastNs = 0L
     private var appCtx: Context? = null
+    /** log GL errors and buffer contents (debug demo) */
+    var debug = false
 
     /** load everything on the GL thread (once) */
     fun warm(ctx: Context) {
@@ -69,6 +71,7 @@ object AvatarEngine {
             val body = Fsnb(readAsset(ctx, "avatar/body.bin") ?: readGz(ctx, "avatar/body.bin.gz"))
             val r = Fsnb(readAsset(ctx, "avatar/rest.bin") ?: error("no rest.bin"))
             val g = AvatarGpu(m)
+            g.debug = debug
             g.build(body)
             val f = AvatarFrame.from(r, m.skinU)
             g.updateBody(f, false)

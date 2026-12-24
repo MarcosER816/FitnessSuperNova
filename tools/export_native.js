@@ -38,19 +38,34 @@ async function main() {
   const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
   page.on('pageerror', (e) => console.log('page error:', e.message));
-  await serve(page);
+  // the saved figure, unpacked next to the page for now: without it the page builds the figure itself, which takes minutes
+  const bin = path.join(assets, 'body.bin'), made = !fs.existsSync(bin);
+  if (made) fs.writeFileSync(bin, require('zlib').gunzipSync(fs.readFileSync(path.join(assets, 'body.bin.gz'))));
+  process.on('exit', () => { if (made && fs.existsSync(bin)) fs.unlinkSync(bin); });
+  await serve(page, assets);
   await page.goto(ORIGIN + 'index.html');
-  await page.waitForFunction(() => window.FSN && window.FSN.state && window.FSN.state().ready, null, { timeout: 300000 });
+  page.on('console', (m) => { if (!m.text().includes('GL Driver')) console.log('page:', m.text().slice(0, 300)); });
+  try {
+    await page.waitForFunction(() => window.FSN && window.FSN.state && window.FSN.state().ready, null, { timeout: 120000, polling: 500 });
+  } catch (e) {
+    console.log('not ready:', await page.evaluate(() => (document.querySelector('#load') || {}).textContent));
+    throw e;
+  }
   const d = await page.evaluate(() => window.FSN.dump());
   const { arr, ...meta } = d;
   fs.writeFileSync(path.join(assets, 'native.json'), JSON.stringify(meta));
   const keep = ['BM', 'GRID', 'PA', 'DEL', 'FAT', 'ACD', 'X', 'XN', 'DYN'];
   fs.writeFileSync(path.join(assets, 'rest.bin'), fsnb(Object.fromEntries(keep.map((k) => [k, arr[k]]))));
   console.log('native.json', JSON.stringify(meta).length, 'rest.bin', fs.statSync(path.join(assets, 'rest.bin')).size, 'rows', meta.NR, 'bones', meta.NB);
+  const st = await page.evaluate(() => window.FSN.statics());
+  fs.writeFileSync(path.join(assets, 'sim.json'), JSON.stringify(st));
+  console.log('sim.json', JSON.stringify(st).length, 'nodes', st.NN, 'fibers', st.FIB.length);
   const scenes = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : {};
   fs.mkdirSync(tests, { recursive: true });
   for (const [name, sc] of Object.entries(scenes)) {
+    const t0 = Date.now();
     const s = await page.evaluate((o) => window.FSN.dump(o), { ...sc, shaders: false });
+    console.log(name, Date.now() - t0, 'ms');
     const { arr: a, ...m } = s;
     fs.writeFileSync(path.join(tests, name + '.json'), JSON.stringify(m));
     fs.writeFileSync(path.join(tests, name + '.bin'), fsnb(a));

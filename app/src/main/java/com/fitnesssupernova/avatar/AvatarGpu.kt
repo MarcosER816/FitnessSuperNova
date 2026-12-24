@@ -77,6 +77,27 @@ class AvatarGpu(private val m: AvatarMeta) {
     var skinFor = ""
     private val vao = IntArray(1)
 
+    /** log GL errors and what the skin passes produce (the debug demo turns it on) */
+    var debug = false
+    private fun check(tag: String) {
+        if (!debug) return
+        var e = glGetError()
+        while (e != GL_NO_ERROR) { android.util.Log.w("Avatar", "GL error 0x${Integer.toHexString(e)} at $tag"); e = glGetError() }
+    }
+    /** min, max and NaNs of xyz in a buffer of [stride]-float records */
+    private fun probe(tag: String, buf: Int, n: Int, stride: Int) {
+        if (!debug) return
+        glBindBuffer(GL_ARRAY_BUFFER, buf)
+        val m = glMapBufferRange(GL_ARRAY_BUFFER, 0, n * stride * 4, GL_MAP_READ_BIT) as? ByteBuffer
+        if (m == null) { android.util.Log.w("Avatar", "$tag: could not map"); check(tag); return }
+        val f = m.order(ByteOrder.nativeOrder()).asFloatBuffer()
+        val lo = FloatArray(4) { 1e9f }; val hi = FloatArray(4) { -1e9f }; var nan = 0
+        for (i in 0 until n) for (k in 0 until 4) { val v = f.get(i * stride + k); if (v.isNaN()) nan++ else { lo[k] = minOf(lo[k], v); hi[k] = maxOf(hi[k], v) } }
+        android.util.Log.i("Avatar", "$tag: lo=${lo.joinToString()} hi=${hi.joinToString()} nan=$nan first=${(0 until 8).map { f.get(it) }}")
+        glUnmapBuffer(GL_ARRAY_BUFFER)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+    }
+
     // ---------- programs and buffers ----------
     private fun program(name: String): Prog {
         val s = m.shaders[name] ?: error("no shader $name")
@@ -369,6 +390,7 @@ class AvatarGpu(private val m: AvatarMeta) {
         fillTex(tG, f.GRID)
         for (o in parts) runTF(o)
         if (kg) runTF(GRP)
+        check("updateBody"); probe("core out", CORE.out, CORE.nv, 12); probe("mus out", MUS.out, MUS.nv, 12)
         shDirty = true
     }
 
@@ -405,7 +427,8 @@ class AvatarGpu(private val m: AvatarMeta) {
         glUniform2fv(u0["uDf"], 1, U.uDf, 0); glUniform1f(u0["uFat"], U.uFat); glUniform1f(u0["uEv"], U.uEv); glUniform3fv(u0["uFc"], 1, U.uFc, 0)
         glUniform1f(u0["uFem"], U.uFem); glUniform1f(u0["uPush"], U.uPush); glUniform2fv(u0["uBust"], 1, U.uBust, 0); glUniform2fv(u0["uPl"], 1, U.uPl, 0)
         glUniform4fv(u0["uBend"], 1, U.uBend, 0); glUniform4fv(u0["uBend2"], 1, U.uBend2, 0)
-        run(o.v0, o.tmp); load()
+        check("skin uniforms")
+        run(o.v0, o.tmp); check("pS0"); probe("pS0 tmp", o.tmp, o.nv, 8); load(); check("load")
         bind(8, o.nb)
         val u = pS1
         glUseProgram(u.id)
@@ -416,11 +439,13 @@ class AvatarGpu(private val m: AvatarMeta) {
             glUniform1i(u["uStep"], k); glUniform2f(u["uK"], s[1], s[2])
             run(o.ve, o.tmp); load()
         }
+        check("pS1"); probe("pS1 tmp", o.tmp, o.nv, 8)
         glUseProgram(pS3.id)
         glUniform1i(pS3["uT"], 7); glUniform1i(pS3["uNb"], 8)
         run(o.v3, o.out)
         glBindVertexArray(0)
         glDisable(GL_RASTERIZER_DISCARD)
+        check("pS3"); probe("pS3 out", o.out, o.nv, 12)
         shDirty = true
     }
 
@@ -595,6 +620,7 @@ class AvatarGpu(private val m: AvatarMeta) {
         if (tis) drawSkin(v, VP, LVP, "fat", false, true)
         if (shell) drawSkin(v, VP, LVP, if (cover) lay else "line", veil, false)
         if (!inside) floor()
+        check("draw $lay")
     }
 
     private var emptyVa = 0

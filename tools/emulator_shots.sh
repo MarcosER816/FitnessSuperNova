@@ -16,7 +16,7 @@ shot() {
   sleep 6
   adb exec-out screencap -p > "$out/$name.png"
   adb logcat -d > "$out/$name.log"
-  grep -E "Avatar|AndroidRuntime|FATAL|GLES|EGL" "$out/$name.log" | head -40
+  grep -E " Avatar  :|AndroidRuntime|FATAL" "$out/$name.log" | head -40
 }
 shot anatomy --ez anatomy true
 shot status --ez status true --ef yaw 0

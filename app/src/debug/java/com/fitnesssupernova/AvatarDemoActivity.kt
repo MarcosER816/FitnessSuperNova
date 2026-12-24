@@ -32,6 +32,7 @@ class AvatarDemoActivity : ComponentActivity() {
         setContent {
             NativeBody3D(props, Modifier.fillMaxSize(), initialYaw = yaw, onTap = { Log.i("Avatar", "tap $it") })
         }
+        AvatarEngine.debug = true
         AvatarEngine.warm(this)
     }
 }
