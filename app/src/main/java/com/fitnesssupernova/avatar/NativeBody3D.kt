@@ -21,7 +21,7 @@ import com.fitnesssupernova.data.Muscle
 import com.fitnesssupernova.data.MuscleCatalog
 import com.fitnesssupernova.gl.BodyProps
 
-/** [com.fitnesssupernova.gl.Body3D] drawn by the app's own renderer ([AvatarEngine]) instead of the WebView. */
+/** [com.fitnesssupernova.gl.Body3D] drawn by the app's own renderer ([AvatarEngine]). */
 @Composable
 fun NativeBody3D(
     props: BodyProps,

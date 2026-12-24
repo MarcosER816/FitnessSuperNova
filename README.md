@@ -1,6 +1,6 @@
 # FITNESSSUPERNOVA
 
-A muscle-aware workout tracker and planner for Android. It's written in Kotlin with Jetpack Compose, uses a dark theme and works fully offline. A 3D avatar (the muscle generator in `tools/muscle_generator`: WebGL2 muscles, fat and skin, shown in a WebView) colours every muscle by its strain and recovery state, does each exercise's movement with the user's weight, and can be shaped into the user's own body.
+A muscle-aware workout tracker and planner for Android. It's written in Kotlin with Jetpack Compose, uses a dark theme and works fully offline. A 3D avatar (muscles, fat and skin drawn by the app's own OpenGL ES engine, ported from the muscle generator in `tools/muscle_generator`) colours every muscle by its strain and recovery state, does each exercise's movement with the user's weight, and can be shaped into the user's own body.
 
 ## Build
 
@@ -24,9 +24,9 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `engine/Advice.kt` | Double-progression load advice with injury/rest/volume/layoff caps |
 | `engine/RestAdvice.kt` | Recommended rest between sets/exercises/sides |
 | `engine/Planner.kt` | Today ranking (GO/PARTIAL/SKIP, "Better skip"), weekly plan warnings, "Fill empty days" |
-| `gl/` | `Body3D.kt`: the avatar page in one WebView shared by the whole app (served from the assets, no network), `Body3D` and `AvatarEditor` composables, what the app tells the page; `BodyProps.kt`: what a 3D view shows and how the app colours muscles; `MotionClock.kt`: the time of a movement the user follows |
-| `avatar/` | The native 3D engine (Settings → Native 3D engine): `AvatarEngine.kt` (one OpenGL ES 3 context on its own thread for every view), `AvatarGpu.kt` (the page's shaders and passes: muscles, skin and fat on the GPU, shadows, ambient occlusion, picking), `AvatarView.kt` (a TextureView with the camera and touches), `AvatarSim.kt` with `Skeleton.kt`, `Fibers.kt`, `Effort.kt` and `Range.kt` (the page's simulation in Kotlin), `Mot.kt` (a movement from `AvatarMotion`), `AvatarEdit.kt` and `NativeAvatarEditor.kt` (the avatar editor), `NativeBody3D.kt` (the `Body3D` composable on this engine) |
-| `assets/avatar/` | `index.html` (the generator page, built by `tools/muscle_generator/build.py`) and `body.bin.gz` (its built geometry, so the app does not build it on the phone) |
+| `gl/` | `Body3D.kt`: the `Body3D` and `AvatarEditor` composables (on the native engine) and the user's avatar; `BodyProps.kt`: what a 3D view shows and how the app colours muscles; `MotionClock.kt`: the time of a movement the user follows |
+| `avatar/` | The 3D engine: `AvatarEngine.kt` (one OpenGL ES 3 context on its own thread for every view), `AvatarGpu.kt` (the page's shaders and passes: muscles, skin and fat on the GPU, shadows, ambient occlusion, picking), `AvatarView.kt` (a TextureView with the camera and touches), `AvatarSim.kt` with `Skeleton.kt`, `Fibers.kt`, `Effort.kt` and `Range.kt` (the page's simulation in Kotlin), `Mot.kt` (a movement from `AvatarMotion`), `AvatarEdit.kt` and `NativeAvatarEditor.kt` (the avatar editor), `NativeBody3D.kt` (the `Body3D` composable on this engine), `MotionFit.kt` (movements fitted to the avatar's body) |
+| `assets/avatar/` | `body.bin.gz` (the built geometry, so the app does not build it on the phone), `native.json`, `sim.json` and `rest.bin` (the engine's tables, exported from the generator page) |
 | `anim/` | Exercise movements. `Skeleton.kt` (generated: 22 bones, joint axes and ranges, the reference's muscle shortening formulas), `Pose.kt` (the reference's posing ported to Kotlin: lumbopelvic and shoulder rhythm, range of motion, feet on the floor, legs kept apart, muscle bulge), `Motion.kt` (bakes a movement into frames once and saves it in `files/anim/`; playback only blends stored frames), `Stage.kt` (whole-body tilt, balance over the feet, flat feet, resting on a bench / seat / floor / bar), `Props.kt` (equipment: barbell, dumbbells, bench, mat, pull-up bar, low and high cable stations, crossover), `Presets.kt` (ready-made movements) |
 | `ui/screens/MovementScreen.kt` | Movement editor: presets, poses, joint sliders, body position and tilt, equipment, pause and move time per pose, best view, live preview |
 | `ui/Navigation.kt` | Bottom tabs + per-tab stack navigator; routes carry their own editor state |
@@ -35,9 +35,9 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `ui/screens/` | Progress, Exercises, Start/Routines, Advice, Play, Summary, Today, Weekly plan, Injuries, Settings, My avatar |
 | `tools/export_reference.js` | Runs `tools/muscle_reference.html` in headless Chromium (Playwright) and dumps its mesh, the deep-layer mesh, bone weights, muscle bulge data, the skeleton, the muscle info and reference poses for `PoseTest` |
 | `tools/gen_body_glb.py` | Decimates the export and generates `MuscleCatalog.kt` (its `body.glb` was the app's earlier 3D model) |
-| `tools/muscle_generator/` | The avatar's source (`src/`: numbered JS parts and `page.html`) and `build.py`, which joins them into `assets/avatar/index.html` |
+| `tools/muscle_generator/` | The avatar's source (`src/`: numbered JS parts and `page.html`) and `build.py`, which joins them into `tools/muscle_generator/index.html`: the reference page the engine was ported from (not in the APK) |
 | `tools/bake_avatar.js` | Builds the avatar once in headless Chromium and saves its geometry (`body.bin`; gzip it into `assets/avatar/body.bin.gz`) |
-| `tools/avatar_shots.js` | Screenshots of the avatar page as the app shows it: status colours, layers, focus, movements (`MotionTest` and `AvatarHostTest` write the app's own messages when `MOTION_DIR` is set) |
+| `tools/avatar_shots.js` | Screenshots of the avatar page as the app shows it: status colours, layers, focus, movements (`MotionTest` writes the app's own movements when `MOTION_DIR` is set) |
 | `tools/muscle_borders.py` | Cut the earlier `body.glb` along the borders where muscles' mass meets (used by `gen_body_glb.py`) |
 
 ## Model in short
@@ -57,17 +57,14 @@ skinned to the same skeleton as the app's movements. The fibers are simulated ev
 work, the effort of each muscle comes from gravity, the pose and the weights, joints stay in their range and the
 arms and legs do not pass through the body.
 
-- **In the app:** one WebView holds the page for the whole app (`gl/Body3D.kt`). The page and its geometry come from
-  the assets through `shouldInterceptRequest` at `https://appassets.androidplatform.net/assets/avatar/`; anything
-  else is refused, so it works offline. The app calls `FSN.set({...})` with only what changed: colours, focus,
-  blink, deep layer, layer (muscles, fat, skin), effort view, movement and its clock. The page answers through
-  `FSNHost`: ready, taps (the app turns them into muscles of its catalogue) and errors. The screen shown last has
-  the view; when it leaves, the screen under it gets it back. A lost graphics context reloads the page.
-- **Your avatar:** Settings → My avatar is the generator's editor as an app screen (`ui/screens/AvatarScreen.kt`): the
-  page shows only the figure (mode `native`), and the app draws the Build, Pose, Muscles and Look panels, running the
-  page's own controls through `FSN.ed(cmd, arg)` and redrawing from the state the page reports (`80_native.js`): sex,
+- **In the app:** the app draws the body itself (`avatar/`, see the engine below); every 3D view and the editor share
+  one OpenGL ES context. The view is told what changed: colours, focus, blink, deep layer, layer (muscles, fat,
+  skin), effort view, movement and its clock; taps come back as muscles of the app's catalogue.
+- **Your avatar:** Settings → My avatar is the generator's editor as an app screen (`ui/screens/AvatarScreen.kt`):
+  the app draws the Build, Pose, Muscles and Look panels and runs the editor's controls (`Avatar.ed(cmd, arg)`,
+  `avatar/AvatarEdit.kt`, a port of the page's `80_native.js`), redrawing from the state it reports: sex,
   height and proportions, muscle per region, body fat and where it sits, poses, movements with dumbbells, joints,
-  flexing single muscles, skin tone and light. Avatars have no hair. The figure's overlays wear the app's colours, sent as `FSN.set({theme})`. It is saved in the app's data (`Prefs.avatar`), so it is in
+  flexing single muscles, skin tone and light. Avatars have no hair. It is saved in the app's data (`Prefs.avatar`), so it is in
   backups and exports, and every 3D view shows it.
 - **Colours:** the app's colours change only the muscles' red: the fibers, the borders and the light stay. Each
   muscle in the catalogue has its own colour (`Muscle.color`) and a shade (`Muscle.shade`, 0–4). By default the
@@ -77,13 +74,13 @@ arms and legs do not pass through the body.
   (layer 2 and up, except the plantaris). The fat and skin layers and the effort view show the avatar's own colours.
 - **Movements:** the baked movement (`anim/Motion.kt`) also keeps the joint angles of every frame, what the body
   rests on, the equipment and what it is attached to, the weights and the working muscles. `AvatarMotion` writes
-  them as JSON for the page (`75_motion.js`), which poses the avatar from the angles and moves it so it touches
+  them as JSON for the engine (`avatar/Mot.kt`; `75_motion.js` in the page), which poses the avatar from the angles and moves it so it touches
   the same things the planning body touched: the soles on the floor, the back on the bench, the hands on the bar,
   the shins on the mat. So a taller or heavier avatar still lies on the bench and holds the bar. The weight of the
   set being done (turned into load by the user's equipment) is held in the hands, on the back or pulls the cable,
   and the avatar's effort and flexing follow it.
-- **Native engine (beta):** with Settings → Native 3D engine on, the app draws the same body without a WebView
-  (`avatar/`). The page's shaders run unchanged on OpenGL ES 3; the simulation (skeleton, fibers, collisions of arms
+- **Engine:** the app draws the generator page's body natively (`avatar/`); the page itself is not in the APK. The
+  page's shaders run unchanged on OpenGL ES 3; the simulation (skeleton, fibers, collisions of arms
   and legs, effort, jiggle and sag of the fat, the skin's CPU half) is ported to Kotlin and checked against the page:
   `tools/export_native.js` runs the page in headless Chromium and dumps its state for the scenes in
   `tools/native_scenes/`, and `SimParityTest` matches the Kotlin results to it (to about 1e-7). It writes the assets
@@ -120,7 +117,7 @@ The exercise screen shows the split for a chosen weight next to the exercise's o
 ## Rebuilding the avatar
 
 ```bash
-python3 tools/muscle_generator/build.py                      # src/ → app/src/main/assets/avatar/index.html
+python3 tools/muscle_generator/build.py                      # src/ → tools/muscle_generator/index.html (the reference page)
 node tools/bake_avatar.js /tmp/avatar && gzip -9c /tmp/avatar/body.bin > app/src/main/assets/avatar/body.bin.gz   # only after geometry changes
 node tools/avatar_shots.js /tmp/shots                        # optional: PNGs of the page as the app shows it
 node tools/export_native.js                                  # the native engine's assets and the parity scenes (after any src/ change)

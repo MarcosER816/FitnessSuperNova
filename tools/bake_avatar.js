@@ -10,13 +10,15 @@ const path = require('path');
 
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'avatar'));
 const ORIGIN = 'https://appassets.androidplatform.net/assets/avatar/';
+/** the page (python3 tools/muscle_generator/build.py), served with the app's avatar assets unless the folder has its own */
+const PAGE = path.join(__dirname, 'muscle_generator', 'index.html');
 
 /** serves `dir` at ORIGIN; anything missing is a 404 */
 async function serve(page, root = dir) {
   await page.route(ORIGIN + '**', (route) => {
     const rel = decodeURIComponent(new URL(route.request().url()).pathname.replace('/assets/avatar/', '')).split('?')[0] || 'index.html';
-    const f = path.join(root, rel);
-    if (!f.startsWith(root) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
+    const own = path.join(root, rel), f = rel === 'index.html' && !fs.existsSync(own) ? PAGE : own;
+    if (f !== PAGE && !f.startsWith(root) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
     const type = f.endsWith('.html') ? 'text/html' : 'application/octet-stream';
     route.fulfill({ status: 200, body: fs.readFileSync(f), headers: { 'content-type': type } });
   });

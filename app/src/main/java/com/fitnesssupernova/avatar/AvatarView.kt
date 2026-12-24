@@ -24,7 +24,7 @@ import kotlin.math.tan
 
 /**
  * One place the avatar is shown: a TextureView the [AvatarEngine] draws into, with its own camera, colours and layer
- * (what the page's FSN.set does for the WebView). Drag turns the figure, two fingers zoom and move it, a tap picks a muscle.
+ * (what FSN.set does in the reference page). Drag turns the figure, two fingers zoom and move it, a tap picks a muscle.
  */
 @SuppressLint("ViewConstructor")
 class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureListener {
@@ -124,7 +124,6 @@ class AvatarView(ctx: Context) : TextureView(ctx), TextureView.SurfaceTextureLis
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
 
     // ---------- what to show ----------
-    /** the app's props, as Avatar.payload sends them to the page */
     /** the movement to play (its JSON from anim/AvatarMotion.kt) */
     fun motion(m: Mot?) {
         if (m?.key == mot?.key) return

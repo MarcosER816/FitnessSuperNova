@@ -192,8 +192,6 @@ data class Prefs(
     val colors: AppColors = AppColors(),
     /** the user's own avatar (build and look), as the 3D body's editor keeps it (JSON); null = the standard body */
     val avatar: String? = null,
-    /** draw the 3D body with the app's own OpenGL ES renderer (avatar/AvatarEngine.kt) instead of the WebView (beta) */
-    val nativeAvatar: Boolean = false,
 )
 
 const val PLAN_REST = "REST"

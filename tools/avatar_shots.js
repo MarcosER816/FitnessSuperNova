@@ -25,7 +25,7 @@ const scenes = given ? (Array.isArray(given) ? given : given.scenes) : [
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avatar-'));
-  fs.copyFileSync(path.join(src, 'index.html'), path.join(dir, 'index.html'));
+  fs.copyFileSync(path.join(__dirname, 'muscle_generator', 'index.html'), path.join(dir, 'index.html'));
   fs.writeFileSync(path.join(dir, 'body.bin'), zlib.gunzipSync(fs.readFileSync(path.join(src, 'body.bin.gz'))));
   const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 360, height: 560 } });
