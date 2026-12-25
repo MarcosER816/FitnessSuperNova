@@ -67,7 +67,7 @@ private fun VerdictCard(v: RoutineVerdict, index: Int, highlight: Boolean, onSta
         if (v.avoid.isNotEmpty()) {
             // the names first; why each one is better skipped only on request
             var why by remember { mutableStateOf(false) }
-            Text("Better skip (${v.avoid.size}): " + v.avoid.joinToString(", ") { it.exercise.name }, color = p.warn,
+            Text("Better skip: " + v.avoid.take(4).joinToString(", ") { it.exercise.name } + if (v.avoid.size > 4) " and ${v.avoid.size - 4} more" else "", color = p.warn,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
             MoreLink(if (why) "Hide why" else "Why", why, color = p.warn) { why = !why }
             if (why) v.avoid.forEach { Text("• ${it.exercise.name} — ${it.why}", color = p.warn.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall) }
