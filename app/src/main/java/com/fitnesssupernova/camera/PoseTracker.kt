@@ -10,15 +10,24 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 
+/** MediaPipe's two pose models in the app; both return the same 33 landmarks. */
+enum class PoseModel(val asset: String) {
+    /** the Heavy model: about half as many misplaced joints when part of the body is hidden (35 boxing and gym clips), slower */
+    PRECISE("pose/pose_landmarker_heavy.task"),
+    /** the Full model: quicker */
+    FAST("pose/pose_landmarker_full.task"),
+}
+
 /**
- * Finds one person and follows them from image to image with MediaPipe Pose Landmarker (the Full model in
- * assets/pose). MediaPipe searches the whole image once, then looks around the last position, and smooths the points
- * only when it tracks a single person. Every call must come from the same thread (the GPU context belongs to it).
+ * Finds one person and follows them from image to image with MediaPipe Pose Landmarker ([PoseModel]: Heavy or Full,
+ * in assets/pose). MediaPipe searches the whole image once, then looks around the last position, and smooths the
+ * points only when it tracks a single person. Every call must come from the same thread (the GPU context belongs to it).
  * Ported from the Pose Tracker app (github.com/MarcosER816/Pruebas: pose/PoseTracker.kt).
  */
 class PoseTracker(private val context: Context) : AutoCloseable {
     private var landmarker: PoseLandmarker? = null
     private var lastMs = 0L
+    private var model = PoseModel.PRECISE
     var usesGpu = true
         private set
 
@@ -26,7 +35,11 @@ class PoseTracker(private val context: Context) : AutoCloseable {
     class Result(val points: List<PosePoint>, val world: List<WorldPoint>)
 
     /** @throws RuntimeException if the model works on neither the GPU nor the CPU */
-    fun detect(upright: Bitmap): Result? = try {
+    fun detect(upright: Bitmap, model: PoseModel): Result? = try {
+        if (model != this.model) {
+            close(); this.model = model
+            usesGpu = true // the GPU may have refused only the other model
+        }
         run(upright)
     } catch (e: RuntimeException) {
         if (!usesGpu) throw e
@@ -50,7 +63,7 @@ class PoseTracker(private val context: Context) : AutoCloseable {
     }
 
     private fun create(): PoseLandmarker {
-        val base = BaseOptions.builder().setModelAssetPath(MODEL).setDelegate(if (usesGpu) Delegate.GPU else Delegate.CPU).build()
+        val base = BaseOptions.builder().setModelAssetPath(model.asset).setDelegate(if (usesGpu) Delegate.GPU else Delegate.CPU).build()
         // VIDEO mode returns each result directly; CameraX already drops the images that arrive while the model is busy
         val options = PoseLandmarker.PoseLandmarkerOptions.builder()
             .setBaseOptions(base).setRunningMode(RunningMode.VIDEO).setNumPoses(1).build()
@@ -64,6 +77,5 @@ class PoseTracker(private val context: Context) : AutoCloseable {
 
     private companion object {
         const val TAG = "PoseTracker"
-        const val MODEL = "pose/pose_landmarker_full.task"
     }
 }

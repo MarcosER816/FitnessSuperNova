@@ -111,6 +111,7 @@ fun PlayScreen() {
                 val setKey = "${w.index}/${ph.set}/${ph.side}"
                 if (w.camera && !ex.type.timed) com.fitnesssupernova.camera.CameraReps(
                     remember(ex) { com.fitnesssupernova.anim.RepCoach.shown(ex)?.first?.movement }, target = plan?.reps ?: w.reps, key = setKey,
+                    precise = appData().prefs.cameraPrecise, onPrecise = { on -> app.repo.setPrefs(app.repo.value.prefs.copy(cameraPrecise = on)) },
                     onReps = { n -> w.reps = n }, onClose = { w.camera = false },
                 )
                 else FollowAlong(ex, target = plan?.reps ?: w.reps, key = setKey, weight = w.weight) { n -> w.reps = n }

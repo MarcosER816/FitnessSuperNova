@@ -73,6 +73,8 @@ import java.util.concurrent.Executors
  */
 @Composable
 fun CameraReps(movement: Movement?, target: Int?, key: Any, modifier: Modifier = Modifier, height: Dp = 360.dp,
+               /** the Heavy model (surer joints, slower) or the Full one; [onPrecise] keeps the choice */
+               precise: Boolean = true, onPrecise: (Boolean) -> Unit = {},
                onReps: (Int) -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -93,11 +95,12 @@ fun CameraReps(movement: Movement?, target: Int?, key: Any, modifier: Modifier =
         }
         return
     }
-    CameraCounter(movement, target, key, modifier, height, onReps, onClose)
+    CameraCounter(movement, target, key, modifier, height, precise, onPrecise, onReps, onClose)
 }
 
 @Composable
-private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier: Modifier, height: Dp, onReps: (Int) -> Unit, onClose: () -> Unit) {
+private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier: Modifier, height: Dp, precise: Boolean, onPrecise: (Boolean) -> Unit,
+                          onReps: (Int) -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -119,6 +122,10 @@ private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier:
     val worker = remember { Executors.newSingleThreadExecutor() }
     val tracker = remember { PoseTracker(ctx.applicationContext) }
     val gate = remember { JointGate() }
+    // read on the model's thread for every image: a change takes effect with the next one
+    val model = remember { java.util.concurrent.atomic.AtomicReference(PoseModel.PRECISE) }
+    model.set(if (precise) PoseModel.PRECISE else PoseModel.FAST)
+    var speed by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { worker.execute { tracker.close() }; worker.shutdown() } }
     // a new set: the counter starts again
     LaunchedEffect(key) { worker.execute { counter.reset() } }
@@ -136,16 +143,29 @@ private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier:
             .build()
         val mirrored = front
         var ran = false
+        var usedModel: PoseModel? = null
+        var frames = 0; var since = SystemClock.uptimeMillis(); var spent = 0L
         analysis.setAnalyzer(worker) { image ->
             // closing the image only after the model is done means the next one is the newest, not one that waited
             image.use {
                 val bmp = it.toBitmap()
-                val r = try { tracker.detect(bmp) } catch (e: Throwable) {
+                val m = model.get()
+                if (m != usedModel) { usedModel = m; gate.reset(); ran = false }
+                val t0 = SystemClock.uptimeMillis()
+                val r = try { tracker.detect(bmp, m) } catch (e: Throwable) {
                     Log.e("CameraReps", "pose model failed", e)
                     main.post { error = "The pose model could not start on this phone." }
                     return@setAnalyzer
                 }
                 if (!ran) { ran = true; Log.i("CameraReps", "pose model running on the ${if (tracker.usesGpu) "GPU" else "CPU"}, image ${bmp.width}×${bmp.height}") }
+                // images a second and the model's time for each, so a phone too slow for the precise model shows it
+                frames++; spent += SystemClock.uptimeMillis() - t0
+                val nowMs = SystemClock.uptimeMillis()
+                if (nowMs - since >= 1000) {
+                    val s = "${frames * 1000 / (nowMs - since)} fps · ${spent / frames} ms · ${if (tracker.usesGpu) "GPU" else "CPU"}"
+                    frames = 0; spent = 0; since = nowMs
+                    main.post { speed = s }
+                }
                 if (r == null) gate.reset()
                 val f = r?.let { res -> PoseFrame(res.points, res.world, gate.update(res.points), bmp.width, bmp.height, mirrored) }
                 val rep = counter.update(SystemClock.uptimeMillis() / 1000.0, f)
@@ -192,10 +212,12 @@ private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier:
             Text(if (target != null) "$reps / $target" else "$reps", color = if (target != null && reps >= target) p.ok else Color.White,
                 fontSize = 44.sp, fontWeight = FontWeight.Black)
             Text("reps", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
+            speed?.let { Text(it, color = Color.White.copy(alpha = .6f), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(if (voice) "🔊" else "🔇", selected = voice) { voice = !voice }
-            Chip("⟲ Camera") { front = !front }
+            Chip("Precise", selected = precise) { onPrecise(!precise) }
+            Chip("⟲") { front = !front }
             Chip("✕", onClick = onClose)
         }
         // what it follows and where in the rep, bottom

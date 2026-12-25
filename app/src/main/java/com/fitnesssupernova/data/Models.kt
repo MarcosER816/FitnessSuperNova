@@ -189,6 +189,8 @@ data class Prefs(
     val movementStrain: Boolean = true,
     /** 3D body: every muscle in its own anatomy colour ([com.fitnesssupernova.data.Muscle.color]) instead of status colours */
     val anatomyColors: Boolean = false,
+    /** counting reps with the camera: the Heavy pose model (surer joints, slower); off: the quicker Full model */
+    val cameraPrecise: Boolean = true,
     val colors: AppColors = AppColors(),
     /** the user's own avatar (build and look), as the 3D body's editor keeps it (JSON); null = the standard body */
     val avatar: String? = null,

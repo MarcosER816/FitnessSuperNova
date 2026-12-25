@@ -278,9 +278,14 @@ removed routine become empty.
 ## Counting reps with the camera
 
 During a set, "📷 Count my reps with the camera" swaps the 3D body for the phone's camera (`camera/`). It finds the
-person's joints with MediaPipe Pose Landmarker (the Full model, `assets/pose/`; everything runs on the phone, nothing is
-saved or sent, and the app still has no internet permission), draws them over the picture, counts each rep out loud in
+person's joints with MediaPipe Pose Landmarker (`assets/pose/`; everything runs on the phone, nothing is saved or sent,
+and the app still has no internet permission), draws them over the picture, counts each rep out loud in
 the phone's language and fills in the set's reps. The camera stays on from set to set until closed.
+
+- **Precise:** on (the default), the Heavy model, which misplaced about half as many joints as the Full one on 35
+  boxing and gym clips (the Pose Tracker app's test), but takes longer per image; off, the quicker Full model. The
+  choice is kept (`Prefs.cameraPrecise`), and the view shows images per second, the model's time per image and
+  whether it runs on the GPU or the CPU, so a phone too slow for the Heavy model shows it.
 
 - **What it measures:** joint angles from MediaPipe's 3D landmarks (in metres), so they do not depend on where the
   phone stands: elbows, shoulders (arm to trunk), hips and knees, each side.
