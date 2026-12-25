@@ -135,6 +135,7 @@ private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier:
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
         val mirrored = front
+        var ran = false
         analysis.setAnalyzer(worker) { image ->
             // closing the image only after the model is done means the next one is the newest, not one that waited
             image.use {
@@ -144,6 +145,7 @@ private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier:
                     main.post { error = "The pose model could not start on this phone." }
                     return@setAnalyzer
                 }
+                if (!ran) { ran = true; Log.i("CameraReps", "pose model running on the ${if (tracker.usesGpu) "GPU" else "CPU"}, image ${bmp.width}×${bmp.height}") }
                 if (r == null) gate.reset()
                 val f = r?.let { res -> PoseFrame(res.points, res.world, gate.update(res.points), bmp.width, bmp.height, mirrored) }
                 val rep = counter.update(SystemClock.uptimeMillis() / 1000.0, f)
@@ -163,8 +165,16 @@ private fun CameraCounter(movement: Movement?, target: Int?, key: Any, modifier:
         future.addListener({
             try {
                 val pr = future.get().also { provider = it }
+                val want = if (mirrored) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                val other = if (mirrored) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                fun has(s: CameraSelector) = try { pr.hasCamera(s) } catch (e: Exception) { false }
+                if (!has(want)) {
+                    // a phone (or tablet) with only one of the two: use the one it has
+                    if (has(other)) front = !mirrored else error = "No camera this app can use was found on this phone."
+                    return@addListener
+                }
                 pr.unbindAll()
-                pr.bindToLifecycle(owner, if (mirrored) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                pr.bindToLifecycle(owner, want, preview, analysis)
                 error = null
             } catch (e: Exception) {
                 Log.w("CameraReps", "camera failed", e)
