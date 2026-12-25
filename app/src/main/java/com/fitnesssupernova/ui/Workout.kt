@@ -55,6 +55,8 @@ class Workout(val routine: Routine, private val dataAtStart: AppData) {
     var cardioElapsed by mutableIntStateOf(0)
     var cardioTarget by mutableIntStateOf(0)
     var cardioRunning by mutableStateOf(false)
+    /** the camera counts the reps (camera/CameraReps.kt) instead of the 3D body showing them; stays on from set to set */
+    var camera by mutableStateOf(false)
     var intensity by mutableDoubleStateOf(5.0)
     var kmh by mutableStateOf<Double?>(null)
 

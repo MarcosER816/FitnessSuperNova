@@ -31,6 +31,7 @@ Requirements: JDK 17+, Android SDK 35 (`local.properties` → `sdk.dir`), minSdk
 | `ui/screens/MovementScreen.kt` | Movement editor: presets, poses, joint sliders, body position and tilt, equipment, pause and move time per pose, best view, live preview |
 | `ui/Navigation.kt` | Bottom tabs + per-tab stack navigator; routes carry their own editor state |
 | `ui/Workout.kt` | Play-mode state machine (sets, sides, rest, cardio timer, extra sets) |
+| `camera/` | Counting reps with the camera: `PoseTracker.kt` (MediaPipe), `Pose.kt` (landmarks, which to trust, skeleton), `RepCounter.kt` (reps from joint angles), `CameraReps.kt` (the camera view in a set) |
 | `ui/components/` | Screen, CardBox, Chip, Field, Stepper, LineChart, BarChart, StatBox, buttons, press/entrance animations, haptics |
 | `ui/screens/` | Progress, Exercises, Start/Routines, Advice, Play, Summary, Today, Weekly plan, Injuries, Settings, My avatar |
 | `tools/export_reference.js` | Runs `tools/muscle_reference.html` in headless Chromium (Playwright) and dumps its mesh, the deep-layer mesh, bone weights, muscle bulge data, the skeleton, the muscle info and reference poses for `PoseTest` |
@@ -273,6 +274,24 @@ removed routine become empty.
 - **Saves explain themselves:** stats show the change since the last weigh-in, muscle shares name the main muscle,
   equipment shows what it does to the logged weight ("40 kg logged = 20 kg moved"), and the movement editor shows a
   spinner while it builds the animation.
+
+## Counting reps with the camera
+
+During a set, "📷 Count my reps with the camera" swaps the 3D body for the phone's camera (`camera/`). It finds the
+person's joints with MediaPipe Pose Landmarker (the Full model, `assets/pose/`; everything runs on the phone, nothing is
+saved or sent, and the app still has no internet permission), draws them over the picture, counts each rep out loud in
+the phone's language and fills in the set's reps. The camera stays on from set to set until closed.
+
+- **What it measures:** joint angles from MediaPipe's 3D landmarks (in metres), so they do not depend on where the
+  phone stands: elbows, shoulders (arm to trunk), hips and knees, each side.
+- **Which joint:** the exercise's movement says which joints its poses move (more than 20°) and where the rep starts
+  (a curl starts with the elbow straight); the counter follows the one that moves most, and the other side of the
+  same joint if the first goes out of sight. Without a movement it watches all of them.
+- **A rep:** from the start side to the far side and back, by the angle's range over the last few seconds (above
+  70 % and below 30 % of it), so jitter counts nothing; less than 30° of motion or faster than half a second is no rep.
+- `RepCounterTest` checks curls, squats, lateral raises, fast reps, jitter, a waving arm during squats and turning
+  side-on. The pose tracking (`Pose.kt`, `PoseTracker.kt`) comes from the Pose Tracker app
+  ([MarcosER816/Pruebas](https://github.com/MarcosER816/Pruebas)); the model is MediaPipe's, under Apache 2.0.
 
 ## Following the animation during a workout
 

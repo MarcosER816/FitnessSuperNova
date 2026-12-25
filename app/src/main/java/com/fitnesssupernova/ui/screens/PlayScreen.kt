@@ -108,7 +108,12 @@ fun PlayScreen() {
         when (val ph = w.phase) {
             is Phase.Lift -> {
                 val plan = w.item.sets.getOrNull(ph.set) ?: w.item.sets.lastOrNull()
-                FollowAlong(ex, target = plan?.reps ?: w.reps, key = "${w.index}/${ph.set}/${ph.side}", weight = w.weight) { n -> w.reps = n }
+                val setKey = "${w.index}/${ph.set}/${ph.side}"
+                if (w.camera && !ex.type.timed) com.fitnesssupernova.camera.CameraReps(
+                    remember(ex) { com.fitnesssupernova.anim.RepCoach.shown(ex)?.first?.movement }, target = plan?.reps ?: w.reps, key = setKey,
+                    onReps = { n -> w.reps = n }, onClose = { w.camera = false },
+                )
+                else FollowAlong(ex, target = plan?.reps ?: w.reps, key = setKey, weight = w.weight) { n -> w.reps = n }
             }
             is Phase.Cardio -> FollowAlong(ex, target = null, key = "cardio${w.index}", height = 220.dp)
             is Phase.Rest -> ph.upNext?.let { i ->
@@ -178,6 +183,7 @@ private fun LiftRunner(w: Workout, phase: Phase.Lift) {
         Stepper("Weight (kg) · ±${fmt1(step)}", if (w.weight <= 0) "BW" else fmt1(w.weight), { w.weight = Gear.stepUp(w.weight, step) },
             { w.weight = Gear.stepDown(w.weight, step) }, Modifier.weight(1f), big = true)
     }
+    if (!w.camera) SecondaryButton("📷 Count my reps with the camera", Modifier.fillMaxWidth()) { haptic(false); w.camera = true; w.reps = 0 }
     PrimaryButton("Set done", Modifier.fillMaxWidth()) { haptic(true); w.setDone() }
 }
 

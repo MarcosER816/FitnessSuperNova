@@ -41,6 +41,14 @@ shot nofit_pulldown_short --es motion "Lat\ pulldown" --es body short --es layer
 shot fit_dips_short --es motion Dips --es body short --es layer skin
 shot fit_legext_big --es motion "Leg\ extension" --es body big --es layer skin --ef yaw 1.2
 shot nofit_legext_big --es motion "Leg\ extension" --es body big --es layer skin --ef yaw 1.2 --ez nofit true
+# the camera counting reps: the emulator's virtual camera, the pose model on its CPU (must load and not crash)
+adb shell pm grant com.fitnesssupernova android.permission.CAMERA
+adb shell am force-stop com.fitnesssupernova; adb logcat -c
+adb shell am start -W -n com.fitnesssupernova/.AvatarDemoActivity --ez camera true
+sleep 30  # the camera opens and the pose model loads (no "avatar drawn" to wait for here)
+adb exec-out screencap -p > "$out/camera.png"
+adb logcat -d > "$out/camera.log"
+grep -E "CameraReps|PoseTracker|tflite|mediapipe|UnsatisfiedLink|AndroidRuntime|FATAL" "$out/camera.log" | head -30
 shot editor --es body fem --es editor "pose=Double\ biceps,tog=tPose"
 shot editor_fat --es editor "body=Heavy,layer=fat"
 # leave for the home screen and come back: the view must fill its space again

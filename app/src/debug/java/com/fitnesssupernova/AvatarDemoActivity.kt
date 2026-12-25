@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.fitnesssupernova.avatar.AvatarEngine
 import com.fitnesssupernova.avatar.NativeBody3D
 import com.fitnesssupernova.data.MuscleGroup
@@ -15,7 +16,7 @@ import com.fitnesssupernova.gl.BodyProps
  * The native avatar alone, set up from the intent (debug builds), so CI can take screenshots of it on an emulator:
  *   adb shell am start -n com.fitnesssupernova/.AvatarDemoActivity --es layer skin --ez deep true --es group CHEST --es blink bic
  *   (--es motion "Bench press": a movement of anim/Presets.kt, fitted to the body (--ez nofit true: as the app planned it);
- *   --es body fem|big|tall|short: another build;
+ *   --es body fem|big|tall|short: another build; --ez camera true: the camera counting reps (camera/CameraReps.kt);
  *   --es editor "pose=Double biceps,tog=tPose": the avatar editor's figure, with these commands of its panel)
  */
 class AvatarDemoActivity : ComponentActivity() {
@@ -34,8 +35,11 @@ class AvatarDemoActivity : ComponentActivity() {
         )
         val yaw = i.getFloatExtra("yaw", .6f)
         val editor = i.getStringExtra("editor")
+        val camera = i.getBooleanExtra("camera", false)
         setContent {
-            if (editor != null) com.fitnesssupernova.avatar.NativeAvatarEditor(Modifier.fillMaxSize())
+            if (camera) com.fitnesssupernova.camera.CameraReps(com.fitnesssupernova.anim.Presets.all.getValue("Biceps curl"), target = 8, key = 0,
+                modifier = Modifier.fillMaxSize(), height = 640.dp, onReps = { Log.i("Avatar", "camera reps $it") }, onClose = {})
+            else if (editor != null) com.fitnesssupernova.avatar.NativeAvatarEditor(Modifier.fillMaxSize())
             else NativeBody3D(props, Modifier.fillMaxSize(), initialYaw = yaw, onTap = { Log.i("Avatar", "tap $it") })
         }
         editor?.split(',')?.filter { it.isNotBlank() }?.forEach { c ->
