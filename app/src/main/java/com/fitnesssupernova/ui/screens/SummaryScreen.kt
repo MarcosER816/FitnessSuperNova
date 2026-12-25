@@ -127,8 +127,9 @@ fun SummaryScreen(route: Route.Summary) {
                 Text("Did you reach failure in this muscle?", color = p.text, style = MaterialTheme.typography.titleMedium)
                 val rec = d.muscles[m]
                 Dim(
-                    if (rec?.confirmed == true) "Its ideal strain is already set. \"Yes\" moves it halfway towards today's strain."
-                    else "The first \"Yes\" makes today's strain this muscle's ideal strain (100 %)."
+                    "Failure: you could not have done one more rep with good form. " +
+                        if (rec?.confirmed == true) "\"Yes\" fine-tunes how much work this muscle needs."
+                        else "\"Yes\" tells the app how much work this muscle needs, so its targets fit you."
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SecondaryButton("No", Modifier.weight(1f)) {

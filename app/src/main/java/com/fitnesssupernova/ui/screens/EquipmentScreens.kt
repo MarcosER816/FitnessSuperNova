@@ -50,9 +50,7 @@ fun EquipmentListScreen() {
     val p = LocalPalette.current
     val d = appData()
     Screen("My equipment", onBack = { app.nav.pop() }) {
-        Dim("Set up the equipment you train with. Each exercise's movement can then use your own pieces: " +
-            "the bench's height, the cable's pulleys and ratio, whether you log dumbbells per hand or the bar's weight. " +
-            "The 3D movement is drawn with them, and the strain counts the load your body really moves.")
+        Dim("Add the equipment you train with, so exercises use your own bar weight, bench height and cable pulleys.")
         if (d.equipment.isEmpty()) Dim("Nothing yet: movements use generic equipment.")
         var i = 0
         Gear.kinds.forEach { kind ->

@@ -29,6 +29,7 @@ import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.Workout
 import com.fitnesssupernova.ui.components.CardBox
 import com.fitnesssupernova.ui.components.Dim
+import com.fitnesssupernova.ui.components.FoldList
 import com.fitnesssupernova.ui.components.PrimaryButton
 import com.fitnesssupernova.ui.components.Screen
 import com.fitnesssupernova.ui.components.SecondaryButton
@@ -51,13 +52,13 @@ fun AdviceScreen(route: Route.Advice) {
     if (r == null) { Screen("Load advice", onBack = { app.nav.pop() }) { Dim("This routine was deleted.") }; return }
     val advice = remember(route.key) { Advice.advise(d, r) }
     Screen(if (route.startAfter) "Before you start" else "Adapt: ${r.title}", onBack = { app.nav.pop() }) {
-        Dim("Per-set suggestions using double progression: hit the target reps → add load; within 15 % → repeat; further off → drop 5 %. Injuries, rest, weekly volume and layoffs cap the load.")
+        Dim("What to lift in each set, from your last session: hit all your reps → more weight; close → same again; far off → a little less. Changes are in blue.")
         if (advice.isEmpty()) Dim("This routine has no exercises yet.")
         advice.forEachIndexed { i, a ->
             CardBox(Modifier.fillMaxWidth().entrance(i), border = if (a.factor < 1) p.warn.copy(alpha = 0.6f) else null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(a.exercise.name, color = p.text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    if (a.factor < 1) Text("cap ${(a.factor * 100).roundToInt()} %", color = p.warn, style = MaterialTheme.typography.labelMedium)
+                    if (a.factor < 1) Text("max ${(a.factor * 100).roundToInt()} % load", color = p.warn, style = MaterialTheme.typography.labelMedium)
                 }
                 Dim(a.reason)
                 if (a.exercise.type == ExType.CARDIO) {
@@ -78,7 +79,7 @@ fun AdviceScreen(route: Route.Advice) {
                         if (s.index > 0 && s.reason != a.sets[0].reason) Dim(s.reason, Modifier.padding(start = 50.dp))
                     }
                 }
-                a.notes.forEach { Text("• $it", color = p.warn, style = MaterialTheme.typography.bodySmall) }
+                FoldList(a.notes, shown = 1, color = p.warn) { Text("• $it", color = p.warn, style = MaterialTheme.typography.bodySmall) }
             }
         }
         val anyChange = advice.any { it.changed }

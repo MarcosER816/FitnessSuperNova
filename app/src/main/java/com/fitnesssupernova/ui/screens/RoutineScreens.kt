@@ -64,6 +64,7 @@ import com.fitnesssupernova.ui.components.CardBox
 import com.fitnesssupernova.ui.components.Chip
 import com.fitnesssupernova.ui.components.ConfirmDialog
 import com.fitnesssupernova.ui.components.Dim
+import com.fitnesssupernova.ui.components.Disclosure
 import com.fitnesssupernova.ui.components.Field
 import com.fitnesssupernova.ui.components.Grid
 import com.fitnesssupernova.ui.components.LocalImage
@@ -354,9 +355,8 @@ fun RoutineImportScreen() {
             if (showPrompt) Text(prompt, color = p.textDim, style = MaterialTheme.typography.bodySmall)
         }
         if (d.routines.isNotEmpty()) {
-            SectionTitle("Export a routine")
-            d.routines.forEach { r ->
-                CardBox(Modifier.fillMaxWidth()) {
+            CardBox(Modifier.fillMaxWidth()) { Disclosure("Export a routine", sub = "Copy or share one of yours as JSON") {
+                d.routines.forEach { r ->
                     Text(r.title, color = p.text, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SecondaryButton("Copy JSON", Modifier.weight(1f)) { copyToClipboard(ctx, r.title, Transfer.routineToJson(d, r)) }
@@ -365,7 +365,7 @@ fun RoutineImportScreen() {
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }

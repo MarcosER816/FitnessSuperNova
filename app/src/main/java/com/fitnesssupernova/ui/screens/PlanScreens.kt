@@ -36,6 +36,9 @@ import com.fitnesssupernova.ui.components.BarChart
 import com.fitnesssupernova.ui.components.CardBox
 import com.fitnesssupernova.ui.components.ConfirmDialog
 import com.fitnesssupernova.ui.components.Dim
+import com.fitnesssupernova.ui.components.Disclosure
+import com.fitnesssupernova.ui.components.FoldList
+import com.fitnesssupernova.ui.components.MoreLink
 import com.fitnesssupernova.ui.components.PrimaryButton
 import com.fitnesssupernova.ui.components.Screen
 import com.fitnesssupernova.ui.components.SecondaryButton
@@ -60,10 +63,14 @@ private fun VerdictCard(v: RoutineVerdict, index: Int, highlight: Boolean, onSta
             Text(v.routine.title, color = p.text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             VerdictBadge(v.verdict)
         }
-        v.reasons.forEach { Text("• $it", color = p.textDim, style = MaterialTheme.typography.bodySmall) }
+        FoldList(v.reasons, shown = 2) { Text("• $it", color = p.textDim, style = MaterialTheme.typography.bodySmall) }
         if (v.avoid.isNotEmpty()) {
-            Text("Better skip", color = p.warn, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-            v.avoid.forEach { Text("• ${it.exercise.name} — ${it.why}", color = p.warn.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall) }
+            // the names first; why each one is better skipped only on request
+            var why by remember { mutableStateOf(false) }
+            Text("Better skip (${v.avoid.size}): " + v.avoid.joinToString(", ") { it.exercise.name }, color = p.warn,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            MoreLink(if (why) "Hide why" else "Why", why, color = p.warn) { why = !why }
+            if (why) v.avoid.forEach { Text("• ${it.exercise.name} — ${it.why}", color = p.warn.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall) }
         }
         PrimaryButton("Start", Modifier.fillMaxWidth(), enabled = v.routine.items.isNotEmpty(),
             color = if (v.verdict == Verdict.GO) p.accent else p.surfaceHigh, onClick = onStart)
@@ -140,7 +147,7 @@ fun WeeklyPlanScreen() {
                         }
                     }
                 }
-                warnings.forEach { Text("⚠ $it", color = p.warn, style = MaterialTheme.typography.bodySmall) }
+                FoldList(warnings, shown = 1, color = p.warn) { Text("⚠ $it", color = p.warn, style = MaterialTheme.typography.bodySmall) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -166,15 +173,14 @@ fun WeeklyPlanScreen() {
             }
             Dim("Shaded: the 10–20 effective sets per week target. A group counts its most-trained muscle; a set counts 1 for the main muscles (share at least 35 % of the exercise's biggest share) and 0.5 for helpers (15–35 %).")
         }
-        CardBox(Modifier.fillMaxWidth(), border = p.accent2.copy(alpha = 0.5f)) {
-            Text("How the app decides", color = p.text, style = MaterialTheme.typography.titleMedium)
+        CardBox(Modifier.fillMaxWidth(), border = p.accent2.copy(alpha = 0.5f)) { Disclosure("How the app decides") {
             Guide("Volume", "10–20 hard sets per muscle per week. More weekly sets give more growth up to roughly this range (Schoenfeld et al. 2017, dose–response meta-analysis).")
             Guide("Counting sets", "Direct sets count fully, indirect sets count half — fractional counting fits the growth data best (Pelland et al. 2024).")
             Guide("Recovery", "At least 48 h before loading a muscle hard again; 72 h after more than ~7 sets and 96 h after more than ~12 in a session. Train each muscle at least twice a week (ACSM guidelines).")
             Guide("Strain band", "Each session's strain should land at 100–120 % of the muscle's ideal (confirmed by reaching failure). Above that is an overload: 7 days of rest, then a lowered band that recovers over 21 days.")
             Guide("Filling days", "\"Fill empty days\" picks the routine that best closes weekly volume gaps without training the same muscles on consecutive days or going over 20 sets, and keeps at least one rest day.")
             Guide("Injuries", "Injured muscles cap loads (mild 90 %, moderate 70 %, severe 50 %), lengthen rest timers and push exercises to the \"Better skip\" list.")
-        }
+        } }
     }
     if (confirmClear) ConfirmDialog("Clear the weekly plan?", "All 7 days become empty.", confirm = "Clear",
         onConfirm = { confirmClear = false; app.undoable("Weekly plan cleared") { app.repo.update { it.copy(weekPlan = List(7) { null }) } } }, onDismiss = { confirmClear = false })

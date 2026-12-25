@@ -61,6 +61,7 @@ import com.fitnesssupernova.ui.Route
 import com.fitnesssupernova.ui.components.CardBox
 import com.fitnesssupernova.ui.components.Chip
 import com.fitnesssupernova.ui.components.Dim
+import com.fitnesssupernova.ui.components.Disclosure
 import com.fitnesssupernova.ui.components.PrimaryButton
 import com.fitnesssupernova.ui.components.Screen
 import com.fitnesssupernova.ui.components.SecondaryButton
@@ -126,10 +127,18 @@ fun MovementScreen(route: Route.ExerciseMovement) {
                 Modifier.align(Alignment.BottomCenter).padding(10.dp))
         }
 
-        SectionTitle("Start from")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Presets.all.forEach { (name, m) ->
-                Chip(name, selected = meta.preset == name) { load(route, m.copy(gear = meta.gear)); route.sel = 0 }
+        // the ready-made movements: closed, with the one in use shown; open, a search over them
+        CardBox(Modifier.fillMaxWidth()) {
+            Disclosure("Start from a ready-made movement", value = meta.preset ?: "None", startOpen = meta.preset == null && route.keys.size <= 1) {
+                var q by remember { mutableStateOf("") }
+                Field("Search movements", q, { q = it })
+                val found = Presets.all.keys.filter { q.isBlank() || it.contains(q.trim(), ignoreCase = true) }
+                if (found.isEmpty()) Dim("No ready-made movement matches \"$q\".")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    found.forEach { name ->
+                        Chip(name, selected = meta.preset == name) { load(route, Presets.all.getValue(name).copy(gear = meta.gear)); route.sel = 0 }
+                    }
+                }
             }
         }
 

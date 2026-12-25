@@ -64,6 +64,7 @@ import com.fitnesssupernova.ui.components.CardBox
 import com.fitnesssupernova.ui.components.Chip
 import com.fitnesssupernova.ui.components.ConfirmDialog
 import com.fitnesssupernova.ui.components.Dim
+import com.fitnesssupernova.ui.components.Disclosure
 import com.fitnesssupernova.ui.components.Field
 import com.fitnesssupernova.ui.components.LineChart
 import com.fitnesssupernova.ui.components.PrimaryButton
@@ -117,25 +118,20 @@ fun SettingsHome() {
         }
         CardBox(Modifier.fillMaxWidth().entrance(1)) {
             Text("Weight steps", color = p.text, style = MaterialTheme.typography.titleMedium)
-            Dim("How much the ▲▼ steppers add or take away, and how load advice is rounded. Each exercise uses the step of " +
-                "its equipment; a piece in My equipment can have its own.")
-            Gear.kinds.filter { it.step != null }.forEach { k ->
-                val cur = prefs.gearSteps[k.id] ?: k.step!!
-                Text(k.label, color = p.text, fontWeight = FontWeight.Bold)
+            Dim("How much the ▲▼ buttons change the weight. Tap a kind of equipment to change it.")
+            @Composable fun StepRow(label: String, cur: Double, pick: (Double) -> Unit) = Disclosure(label, value = "${fmt1(cur)} kg") {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Gear.stepChoices.forEach { s ->
-                        Chip("${fmt1(s)} kg", selected = cur == s) {
-                            app.repo.setPrefs(prefs.copy(gearSteps = if (s == k.step) prefs.gearSteps - k.id else prefs.gearSteps + (k.id to s)))
-                            app.notify("${k.label}: weights now change by ${fmt1(s)} kg", NoticeKind.INFO)
-                        }
-                    }
+                    Gear.stepChoices.forEach { s -> Chip("${fmt1(s)} kg", selected = cur == s) { pick(s) } }
                 }
             }
-            Text("Body weight and others", color = p.text, fontWeight = FontWeight.Bold)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Gear.stepChoices.forEach { s ->
-                    Chip("${fmt1(s)} kg", selected = prefs.weightStep == s) { app.repo.setPrefs(prefs.copy(weightStep = s)); app.notify("Exercises without weight equipment now change by ${fmt1(s)} kg", NoticeKind.INFO) }
+            Gear.kinds.filter { it.step != null }.forEach { k ->
+                StepRow(k.label, prefs.gearSteps[k.id] ?: k.step!!) { s ->
+                    app.repo.setPrefs(prefs.copy(gearSteps = if (s == k.step) prefs.gearSteps - k.id else prefs.gearSteps + (k.id to s)))
+                    app.notify("${k.label}: weights now change by ${fmt1(s)} kg", NoticeKind.INFO)
                 }
+            }
+            StepRow("Body weight and others", prefs.weightStep) { s ->
+                app.repo.setPrefs(prefs.copy(weightStep = s)); app.notify("Exercises without weight equipment now change by ${fmt1(s)} kg", NoticeKind.INFO)
             }
         }
         CardBox(Modifier.fillMaxWidth().entrance(2)) {
@@ -152,7 +148,7 @@ fun SettingsHome() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Strain from movements", color = p.text, style = MaterialTheme.typography.titleMedium)
-                    Dim("Exercises with a 3D movement work out each muscle's strain from the weight, how far it moves and which muscles shorten or lengthen. Off: reps × weight × the exercise's shares.")
+                    Dim("Work out each muscle's strain from the exercise's 3D movement (how far each muscle moves under the weight). Off: a simpler estimate from reps × weight.")
                 }
                 Switch(prefs.movementStrain, { haptic(false); app.repo.setPrefs(prefs.copy(movementStrain = it)); app.notify(if (it) "Strain now comes from each exercise's movement" else "Strain now uses reps × weight × the exercise's shares", NoticeKind.INFO) },
                     colors = SwitchDefaults.colors(checkedTrackColor = p.accent))

@@ -151,9 +151,9 @@ fun FollowAlong(
         }
     }
     if (mode == Mode.DEMO && counts) Dim(
-        "Tap Follow along: after 3-2-1 do each rep with the body, " +
+        "Follow along: do each rep at the same time as the 3D body (" +
             plan.segments.filter { it.kind != RepCoach.Kind.HOLD }.joinToString(", ") { "${it.kind.label.lowercase()} ${fmt1(Math.round((it.end - it.start) * 10) / 10.0)} s" } +
-            ". It counts to $target and stops."
+            "). It counts your $target reps."
     )
 }
 

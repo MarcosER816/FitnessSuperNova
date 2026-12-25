@@ -48,6 +48,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -186,6 +189,44 @@ fun Chip(text: String, selected: Boolean = false, color: Color? = null, modifier
     if (onClick != null) m = Modifier.pressable(onClick = onClick).then(m)
     Text(text, m.padding(horizontal = 12.dp, vertical = 7.dp), color = if (selected) p.text else p.textDim,
         style = MaterialTheme.typography.labelMedium, maxLines = 1)
+}
+
+/** a small link that opens or closes more detail ("Show 3 more", "Why"), with an arrow saying which way it goes */
+@Composable
+fun MoreLink(text: String, open: Boolean, modifier: Modifier = Modifier, color: Color? = null, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.clip(RoundedCornerShape(8.dp)).pressable(haptic = false, onClick = onClick).heightIn(min = 36.dp).padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text, color = color ?: p.accent2, style = MaterialTheme.typography.labelLarge)
+        Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = color ?: p.accent2, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** the first [shown] of [items] and a link for the rest, so a long list of notes does not fill the screen */
+@Composable
+fun <T> FoldList(items: List<T>, shown: Int = 2, color: Color? = null, row: @Composable (T) -> Unit) {
+    var open by remember(items.size) { mutableStateOf(false) }
+    (if (open || items.size <= shown + 1) items else items.take(shown)).forEach { row(it) }
+    if (items.size > shown + 1) MoreLink(if (open) "Show less" else "Show ${items.size - shown} more", open, color = color) { open = !open }
+}
+
+/** a titled part that opens on tap: the title (and what it is set to, [value]) always shows, [content] only when open */
+@Composable
+fun Disclosure(title: String, value: String? = null, startOpen: Boolean = false, sub: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    var open by remember { mutableStateOf(startOpen) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).pressable(haptic = false) { open = !open }.heightIn(min = 44.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = p.text, style = MaterialTheme.typography.titleSmall)
+                if (sub != null) Text(sub, color = p.textDim, style = MaterialTheme.typography.bodySmall)
+            }
+            if (value != null) Text(value, color = p.accent2, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 4.dp))
+            Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = if (open) "Close $title" else "Open $title", tint = p.textDim)
+        }
+        if (open) content()
+    }
 }
 
 @Composable
